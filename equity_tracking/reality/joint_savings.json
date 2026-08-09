@@ -1,0 +1,12 @@
+{
+  "type": "Cash",
+  "name": "Joint savings",
+  "as_of": "2026-08-08",
+  "notes": "Labelled 'Brokerage: X84702089' on the portal but named JOINT SAVINGS; $27,619.32 on 2026-08-08. MODELED AS CASH - if it actually holds index funds rather than a money-market fund, change type to TaxableBrokerage and set cost_basis, because the tax treatment is completely different (gain on sale vs interest every year). distribution_yield 0.04 is a guess at the current money-market rate: CONFIRM what the idle balance is actually earning, since a bank sweep paying ~0 next to a fund paying 4% is the most common unforced error here. growth_rate 0.01 real ~= 4% nominal less 2.5-3% inflation.",
+
+  "market_value": 27619.32,
+  "growth_rate": 0.01,
+  "distribution_yield": 0.04,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0
+}

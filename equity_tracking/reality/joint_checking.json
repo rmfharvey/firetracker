@@ -1,0 +1,12 @@
+{
+  "type": "Cash",
+  "name": "Joint checking",
+  "as_of": "2026-08-08",
+  "notes": "Cash Management account X91995325, $26,336.31 on 2026-08-08. Checking, so distribution_yield 0.0 and growth_rate 0.0: it loses purchasing power at the inflation rate by design, which is the price of it being the account bills come out of. Together with joint savings this is ~$54k of cash, about 2.5 months of the spec's $22,000/mo spending - thin for a household that also carries two mortgages. Neither cash balance appears anywhere in docs/initial_info.md; the spec's net worth omits cash entirely.",
+
+  "market_value": 26336.31,
+  "growth_rate": 0.0,
+  "distribution_yield": 0.0,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0
+}

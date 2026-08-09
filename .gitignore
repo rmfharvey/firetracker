@@ -1,11 +1,14 @@
-node_modules
-dist
-dist-ssr
-*.local
 .DS_Store
-.vite
-coverage
-.playwright-mcp
-*.png
 .idea
-*.tsbuildinfo
+*.local
+*.png
+.playwright-mcp
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/

@@ -1,0 +1,30 @@
+{
+  "type": "Home",
+  "name": "San Mateo house",
+  "as_of": "2026-08-08",
+  "notes": "Current market value $1,570,000 and purchase price $1,300,000, both from Ross (2026-08-08). cost_basis is the PURCHASE PRICE - documented capital improvements add to it dollar for dollar and reduce the gain on sale, so keep receipts and raise this number as work is done. PLACEHOLDER: assessed_value. Prop 13 set the base to the purchase price at close and caps growth at 2% nominal per year, so the correct figure is 1,300,000 x 1.02^(years since purchase); 1,353,000 assumes a 2024 purchase. CONFIRM THE PURCHASE YEAR and the county's current assessed value - every year of ownership adds 2% here, and this line is a growing subsidy that compounds in Ross's favour over a 45-year projection. The 6% rate and $1,005,377.09 balance are Ross's. RECONCILED: these now produce $8,372/mo all-in excluding maintenance against the spec's ~$8,500/mo, so the old mismatch in this file was the placeholder 3% rate, not a missing cost line. term_months_remaining=300 is still a guess - replace from the loan statement. Gain if sold today: 1,570,000 less 4.5% selling costs = 1,499,350, less the 1,300,000 basis = ~199,350 - comfortably inside the $500,000 section 121 exclusion, so a sale today is federally AND CA tax-free, and produces no ACA MAGI.",
+  "market_value": 1570000.0,
+  "growth_rate": 0.01,
+  "cost_basis": 1300000.0,
+  "disposal_cost_pct": 0.045,
+  "disposed_year": null,
+  "assessed_value": 1353000.0,
+  "property_tax_rate": 0.0125,
+  "assessment_growth_nominal": 0.02,
+  "insurance_annual": 3000.0,
+  "hoa_monthly": 0.0,
+  "utilities_monthly": 400.0,
+  "maintenance_rate": 0.01,
+  "is_primary_residence": true,
+  "capital_gains_exclusion": 500000.0,
+  "mortgage": {
+    "type": "Mortgage",
+    "name": "San Mateo mortgage",
+    "as_of": "2026-08-08",
+    "balance": 1005377.09,
+    "annual_rate": 0.06,
+    "term_months_remaining": 300,
+    "monthly_payment": null,
+    "extra_annual_payment": 0.0
+  }
+}

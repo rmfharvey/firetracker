@@ -1,0 +1,13 @@
+{
+  "type": "TraditionalAccount",
+  "name": "Tesla 401(k) traditional",
+  "as_of": "2026-08-08",
+  "notes": "TESLA, INC. 401(K) PLAN, account 27719. Ross read the PLAN TOTAL of $365,520.93 off the portal on 2026-08-08 - the portal does not split the traditional and Roth sub-accounts, so THE SPLIT HERE IS A GUESS: docs/initial_info.md had $214,079.24 traditional and $142,719.49 Roth (60.0%/40.0%), and that ratio is applied to today's total. Replace both files with the real sub-account balances - the split matters more than almost any other number in the plan, because traditional dollars are 100% ordinary income (and 100% ACA MAGI) on the way out and Roth dollars are neither. growth_rate 0.05 real is an assumption, not a holding-level number; asset allocation inside the plan is unknown. No contributions modeled yet: Ross's salary and deferral rate are not captured (docs/initial_info.md open question 8).",
+
+  "market_value": 219312.56,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "employer_match": 0.0,
+  "annual_withdrawal": 0.0,
+  "contributions_pre_tax": true
+}
