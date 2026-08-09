@@ -21,7 +21,7 @@
     "type": "Mortgage",
     "name": "San Mateo mortgage",
     "as_of": "2026-08-08",
-    "balance": 1005377.09,
+    "balance": 994281.09,
     "annual_rate": 0.06,
     "term_months_remaining": 300,
     "monthly_payment": null,

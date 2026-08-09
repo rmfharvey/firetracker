@@ -1,0 +1,11 @@
+{
+  "type": "RothAccount",
+  "name": "Emily Roth IRA",
+  "as_of": "2026-08-08",
+  "notes": "PLACEHOLDER. Ross gave ~$100,000 from memory on 2026-08-09; not read off a portal, not in docs/initial_info.md. Replace with the statement balance and the account number.\n\nWorth confirming how these contributions are being made: at ~$325k total comp Emily is well over the Roth IRA income limit ($246k MAGI phase-out ends, MFJ, 2025 - CONFIRM the 2026 figure), so this is presumably a backdoor Roth. If so, [[emily_traditional_ira]] holding a balance is a problem: the pro-rata rule taxes every backdoor conversion in proportion to total traditional IRA balances across all her IRAs. See retirement_accounts.md.\n\ngrowth_rate 0.05 real is an assumption; holdings unknown.",
+
+  "market_value": 100000.0,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0
+}

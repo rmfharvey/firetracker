@@ -11,14 +11,15 @@ source file is byte-identical after a session of editing.
 
 Run it::
 
-    uv run --extra ui python -m firetracker.ui equity_tracking/reality/hsa.json
-    uv run --extra ui python -m firetracker.ui equity_tracking/reality
+    uv run --extra ui python -m firetracker.ui equity_tracking/2026-08-08/hsa.json
+    uv run --extra ui python -m firetracker.ui equity_tracking/2026-08-08
 """
 
 from __future__ import annotations
 
 import copy
 import datetime as _dt
+import math
 import types
 import typing
 from dataclasses import fields
@@ -49,6 +50,91 @@ CURVE_COLOURS = [
     "#4c9be8", "#e8734c", "#5fc27e", "#c94c8c",
     "#d8b84c", "#8c6fd6", "#4cc9c9", "#b8b8b8",
 ]
+
+# Faint enough to read past, dark enough to sight along.
+AXIS_LINE_COLOUR = "#6a6a6a"
+
+# Gridlines at every tick. 0.2 was too faint to sight a value along, which is
+# the only reason a grid is there.
+GRID_ALPHA = 0.35
+
+
+def _unit(span: float) -> tuple[float, str]:
+    """Divisor and suffix for a whole axis, chosen from its largest value.
+
+    One unit for the entire axis, not per tick: an axis reading $500k, $1M,
+    $1.5M makes the reader do arithmetic to compare two labels.
+    """
+    span = abs(span)
+    if span >= 1e9:
+        return 1e9, "B"
+    if span >= 1e6:
+        return 1e6, "M"
+    if span >= 1e3:
+        return 1e3, "k"
+    return 1.0, ""
+
+
+class DollarAxis(pg.AxisItem):
+    """Money axis: ``$2.5M`` rather than ``2.5e+06``.
+
+    Everything plotted is dollars, and the default scientific notation makes a
+    net-worth chart unreadable at a glance — which is the only thing these
+    windows are for.
+    """
+
+    def tickStrings(self, values, scale, spacing):
+        if not values:
+            return []
+
+        divisor, suffix = _unit(max(abs(v) for v in self.range or values))
+        step = spacing / divisor
+        decimals = 0 if step >= 1 else min(3, int(math.ceil(-math.log10(step))))
+
+        labels = []
+        for value in values:
+            if value == 0:
+                labels.append("$0")  # "$0M" is just noise
+                continue
+            scaled = value / divisor
+            # Minus outside the dollar sign: "-$1.5M", not "$-1.5M".
+            sign = "-" if scaled < 0 else ""
+            labels.append(f"{sign}${abs(scaled):,.{decimals}f}{suffix}")
+        return labels
+
+
+def money_plot(**kwargs) -> pg.PlotWidget:
+    """A plot with dollars on the left, years along the bottom, and a grid."""
+    plot = pg.PlotWidget(axisItems={"left": DollarAxis(orientation="left")}, **kwargs)
+    plot.showGrid(x=True, y=True, alpha=GRID_ALPHA)
+    plot.setLabel("bottom", "year")
+    plot.setLabel("left", "today's dollars")
+    plot.addLegend()
+    return plot
+
+
+def add_axis_lines(plot: pg.PlotWidget):
+    """Draw the two reference lines every one of these charts wants.
+
+    Zero on the value axis, because a line crossing it means something real —
+    net worth going negative, a mortgage retiring, cash flow turning positive —
+    and gridlines alone do not say which one is zero.
+
+    Today on the year axis, dashed, because period 0 is the only point in the
+    series that is measured rather than assumed. Everything to its right is a
+    projection.
+
+    Returns the today line so the caller can move it when the start year changes.
+    """
+    plot.addLine(y=0, pen=pg.mkPen(AXIS_LINE_COLOUR, width=1))
+    today = plot.addLine(
+        x=0,
+        pen=pg.mkPen(
+            AXIS_LINE_COLOUR, width=1, style=QtCore.Qt.PenStyle.DashLine
+        ),
+    )
+    return today
+
 
 # Parameters that describe the snapshot rather than the model. Shown, but as
 # text — editing them here would only invite confusion about what got saved.
@@ -352,11 +438,8 @@ class AssetInspector(QtWidgets.QWidget):
         layout.addLayout(series)
 
         pg.setConfigOptions(antialias=True)
-        self.plot = pg.PlotWidget()
-        self.plot.showGrid(x=True, y=True, alpha=0.2)
-        self.plot.setLabel("bottom", "year")
-        self.plot.setLabel("left", "today's dollars")
-        self.plot.addLegend()
+        self.plot = money_plot()
+        self._today_line = add_axis_lines(self.plot)
         layout.addWidget(self.plot, 1)
 
         self.status = QtWidgets.QLabel()
@@ -382,6 +465,9 @@ class AssetInspector(QtWidgets.QWidget):
             return
 
         years = frame["year"].to_list()
+        # start_year is editable, so today can move.
+        self._today_line.setPos(years[0])
+
         for index, (column, box) in enumerate(self._series_boxes.items()):
             curve = self._curves.get(column)
             if not box.isChecked():

@@ -1,4 +1,4 @@
-"""Scenario directories: newest snapshot wins, `as_of` rewinds, reality/ is real."""
+"""Scenario directories: newest snapshot wins, `as_of` rewinds, 2026-08-08/ is real."""
 
 import copy
 import json
@@ -115,12 +115,12 @@ def test_scenario_round_trips_through_disk(tmp_path):
 
 
 def test_list_scenarios_puts_reality_first(tmp_path):
-    for name in ("buy_house", "reality", "move_to_condo"):
+    for name in ("buy_house", "2026-08-08", "move_to_condo"):
         snapshot(tmp_path / name, "condo.json")
-    assert list_scenarios(tmp_path) == ["reality", "buy_house", "move_to_condo"]
+    assert list_scenarios(tmp_path) == ["2026-08-08", "buy_house", "move_to_condo"]
 
 
-# ---- the checked-in reality/ directory -------------------------------------
+# ---- the checked-in 2026-08-08/ directory -------------------------------------
 
 
 def test_reality_holds_every_position_we_know_about():
@@ -135,6 +135,9 @@ def test_reality_holds_every_position_we_know_about():
         "Joint savings",
         "Joint checking",
         "HSA",
+        "Emily 401(k)",
+        "Emily Roth IRA",
+        "Summitry investment",
     }
 
 
@@ -161,6 +164,43 @@ def test_account_balances_match_the_statements():
         p.market_value for p in reality if p.KIND == "startup_equity"
     )
     assert startup == pytest.approx(306_240.0)
+
+
+def test_placeholder_positions_say_so():
+    """Four positions came off Ross's memory on 2026-08-09, not off a statement:
+    Emily's three accounts and the Summitry stake. Round numbers in a plan look
+    exactly like precise ones once they are in a chart, so the file has to admit
+    which it is."""
+    reality = Scenario.reality(TRACKING)
+    from_memory = [
+        "Emily 401(k)",
+        "Emily Roth IRA",
+        "Summitry investment",
+    ]
+
+    for name in from_memory:
+        assert "PLACEHOLDER" in reality[name].notes.upper(), name
+
+    assert reality["Emily 401(k)"].market_value == pytest.approx(500_000.0)
+    assert reality["Emily Roth IRA"].market_value == pytest.approx(100_000.0)
+
+
+def test_summitry_is_held_at_a_loss_and_taxed_as_an_ordinary_investment():
+    """$65,000 in, ~$61,500 today. Modeled as a plain taxable investment on Ross's
+    instruction — no QSBS — so the basis has to survive loading, or a future sale
+    would compute its gain off the current value and look tax-free."""
+    summitry = Scenario.reality(TRACKING)["Summitry investment"]
+
+    assert summitry.KIND == "brokerage"
+    assert summitry.market_value == pytest.approx(61_500.0)
+    assert summitry.basis == pytest.approx(65_000.0)
+    assert summitry.basis > summitry.market_value, "underwater"
+    assert summitry.distribution_yield == 0.0, "no dividend stream — confirm K-1"
+
+    # Known gap: the ~$3,500 loss is not harvestable in the model. TaxableBrokerage
+    # caps the basis fraction at 1.0, so a sale below basis realizes zero gain
+    # rather than a capital loss. Documented in the file's notes.
+    assert summitry.gain_fraction(summitry.market_value) == 0.0
 
 
 def test_real_estate_equity_is_self_consistent():
@@ -223,8 +263,14 @@ def test_the_four_tax_buckets_are_all_represented():
     reality = Scenario.reality(TRACKING)
     kinds = {p.KIND for p in reality}
 
-    assert {"cash", "tax_deferred", "tax_free", "hsa"} <= kinds
-    assert "brokerage" not in kinds, "no taxable brokerage account yet — confirm"
+    assert {"cash", "tax_deferred", "tax_free", "hsa", "brokerage"} <= kinds
+
+    # The only "brokerage" position is Emily's stake in Summitry, which is
+    # taxed like one but cannot be sold like one — there is still no ordinary,
+    # liquid taxable brokerage account, and that is the FIRE bridge between
+    # retiring and turning 59.5. See summitry_investment.json.
+    brokerage = [p.name for p in reality if p.KIND == "brokerage"]
+    assert brokerage == ["Summitry investment"], "no liquid taxable brokerage yet — confirm"
 
 
 def test_reality_carrying_costs_are_in_the_right_ballpark():

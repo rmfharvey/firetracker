@@ -1,20 +1,34 @@
-"""``python -m firetracker.ui <snapshot.json | scenario-dir> [years]``."""
+"""Open an inspector.
+
+    python -m firetracker.ui                          # the whole portfolio, newest vintage
+    python -m firetracker.ui portfolio <dir>          # the whole portfolio, one vintage
+    python -m firetracker.ui <snapshot.json>          # one position
+    python -m firetracker.ui <vintage-dir>            # one position, with a picker
+
+A trailing integer sets the horizon in years (default 40).
+"""
 
 from __future__ import annotations
 
 import sys
 
-from .inspector import run
-
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if not args:
-        print(__doc__.strip())
-        return 2
-    target = args[0]
-    n_years = int(args[1]) if len(args) > 1 else 40
-    return run(target, n_years=n_years)
+
+    n_years = 40
+    if args and args[-1].isdigit():
+        n_years = int(args.pop())
+
+    if not args or args[0] == "portfolio":
+        from .portfolio_inspector import run as run_portfolio
+
+        directory = args[1] if len(args) > 1 else None
+        return run_portfolio(directory, n_years=n_years)
+
+    from .inspector import run as run_position
+
+    return run_position(args[0], n_years=n_years)
 
 
 if __name__ == "__main__":

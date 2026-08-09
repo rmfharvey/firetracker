@@ -3,20 +3,25 @@
 Layout::
 
     equity_tracking/
-      reality/            <- what is actually true right now
+      2026-08-08/         <- everything as it stood on that date
         san_mateo_house.json
         truckee_condo.json
-      move_to_condo/      <- a model of one future
+      2027-01-15/         <- the next time the numbers were read off the portals
         ...
-      buy_truckee_house/
+      move_to_condo/      <- a model of one future, not a date
         ...
 
-One JSON file describes one position as of one date. ``as_of`` inside the file
-is what dates it, not the filename or the directory, so snapshot history can be
-kept however is convenient — overwrite a file and let git hold the history, or
-keep ``truckee_condo.2026-08-08.json`` alongside ``truckee_condo.2027-01-01.json``
-in the same folder. Either way ``Scenario.load`` takes the newest snapshot of
-each position, and ``as_of=`` rewinds to what was known on a given date.
+**A directory named as an ISO date is a vintage of reality.** Take a new one by
+copying the last and updating the numbers; the old one stays as the record of
+what was true then. ``Scenario.reality()`` picks the newest of them, so nothing
+needs re-pointing when a new snapshot is taken. Directories not named as dates
+are alternative futures, and are loaded by name.
+
+Within a directory, one JSON file describes one position. The ``as_of`` inside
+the file is what dates a snapshot — not the filename, not the directory — so a
+vintage folder can also hold mixed dates if that is more convenient.
+``load_positions`` takes the newest snapshot of each position, and ``as_of=``
+rewinds to what was known on a given date.
 
 Positions are identified across snapshots by their ``name``, so two files
 describing the same asset must agree on it.
@@ -28,14 +33,11 @@ import datetime as _dt
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import polars as pl
-
-from .asset_classes import EquityType, combine
-from .asset_classes.base import LEDGER_SCHEMA
+from .asset_classes import EquityType
+from .portfolio import Portfolio
 
 
 TRACKING_ROOT = Path("equity_tracking")
-REALITY = "reality"
 
 
 def _as_date(value: str | _dt.date | None) -> _dt.date | None:
@@ -88,16 +90,54 @@ def _supersedes(candidate: _dt.date | None, incumbent: _dt.date | None) -> bool:
     return candidate > incumbent
 
 
-@dataclass
-class Scenario:
-    """A named directory of positions, projected together.
+def _vintage_date(directory: Path) -> _dt.date | None:
+    """The date a directory name encodes, or None if it is not a vintage."""
+    try:
+        return _dt.date.fromisoformat(directory.name)
+    except ValueError:
+        return None
 
-    ``reality/`` is the base case. Anything else is a model of a possible
-    future, and is only interesting relative to it.
+
+def snapshot_vintages(root: str | Path = TRACKING_ROOT) -> list[tuple[_dt.date, Path]]:
+    """Every date-named directory under ``root``, newest first."""
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    dated = [
+        (stamp, d)
+        for d in root.iterdir()
+        if d.is_dir() and (stamp := _vintage_date(d)) is not None
+    ]
+    return sorted(dated, key=lambda pair: pair[0], reverse=True)
+
+
+def latest_vintage(
+    root: str | Path = TRACKING_ROOT, as_of: str | _dt.date | None = None
+) -> Path:
+    """The most recent snapshot directory, or the most recent one on or before
+    ``as_of``. Picking it by date means taking a new snapshot needs no code change."""
+    cutoff = _as_date(as_of)
+    vintages = snapshot_vintages(root)
+    if cutoff is not None:
+        vintages = [(stamp, path) for stamp, path in vintages if stamp <= cutoff]
+    if not vintages:
+        raise FileNotFoundError(
+            f"no date-named snapshot directory under {root}"
+            + (f" on or before {cutoff}" if cutoff else "")
+        )
+    return vintages[0][1]
+
+
+@dataclass
+class Scenario(Portfolio):
+    """A directory of positions on disk, projected together.
+
+    Everything about the projection comes from :class:`Portfolio`; this adds
+    where the numbers were loaded from and how to mint a new vintage. The
+    snapshot directories are a *record*, so nothing that models a future ever
+    writes back into one — see ``save``.
     """
 
-    name: str
-    positions: list[EquityType] = field(default_factory=list)
     path: Path | None = None
     as_of: _dt.date | None = None
 
@@ -119,69 +159,35 @@ class Scenario:
     def reality(
         cls, root: str | Path = TRACKING_ROOT, as_of: str | _dt.date | None = None
     ) -> "Scenario":
-        """The base case: what is actually true right now."""
-        return cls.load(Path(root) / REALITY, as_of=as_of)
+        """The newest vintage: what is actually true right now.
 
-    # ---- access -----------------------------------------------------------
+        With ``as_of``, the newest vintage that existed then — the base case as
+        you would have run it on that date.
+        """
+        return cls.load(latest_vintage(root, as_of=as_of), as_of=as_of)
 
-    def __len__(self) -> int:
-        return len(self.positions)
+    def save(self, directory: str | Path, overwrite: bool = False) -> list[Path]:
+        """Write the positions out as a new snapshot directory.
 
-    def __iter__(self):
-        return iter(self.positions)
+        The target is always explicit and existing files are never clobbered
+        without ``overwrite=True``. A snapshot records what was true on a date;
+        a projection that quietly rewrote one would destroy the only copy of the
+        thing the projection was checked against.
+        """
+        target = Path(directory)
+        paths = [target / f"{_slug(p.name)}.json" for p in self.positions]
 
-    def __getitem__(self, name: str) -> EquityType:
-        for position in self.positions:
-            if position.name == name:
-                return position
-        known = ", ".join(sorted(p.name for p in self.positions))
-        raise KeyError(f"{name!r} not in scenario {self.name!r}; have: {known}")
+        if not overwrite:
+            existing = [p for p in paths if p.exists()]
+            if existing:
+                raise FileExistsError(
+                    f"{target} already holds {[p.name for p in existing]}; "
+                    "snapshots are a record — write a new dated directory, or "
+                    "pass overwrite=True if you really mean to correct this one"
+                )
 
-    @property
-    def start_year(self) -> int:
-        """The common period-0 year. Positions dated differently are an error —
-        a projection that mixes vintages silently is a projection you cannot trust."""
-        years = {p.start_year for p in self.positions}
-        if len(years) > 1:
-            raise ValueError(
-                f"scenario {self.name!r} mixes start years {sorted(years)}; "
-                "re-date the snapshots or load with an explicit as_of"
-            )
-        return years.pop() if years else _dt.date.today().year
-
-    # ---- projection -------------------------------------------------------
-
-    def project(self, n_years: int) -> pl.DataFrame:
-        """Every position, stacked, one row per position per year."""
-        if not self.positions:
-            return pl.DataFrame(schema=LEDGER_SCHEMA)
-        return combine(*self.positions, n_years=n_years)
-
-    def totals(self, n_years: int) -> pl.DataFrame:
-        """Household roll-up: one row per year."""
-        return (
-            self.project(n_years)
-            .group_by("year")
-            .agg(
-                pl.sum("asset_value"),
-                pl.sum("liability"),
-                pl.sum("equity"),
-                pl.sum("cash_flow"),
-                pl.sum("taxable_income"),
-                pl.sum("realized_gain"),
-                pl.sum("excluded_gain"),
-            )
-            .sort("year")
-        )
-
-    def save(self, directory: str | Path | None = None) -> list[Path]:
-        """Write each position back out as ``<slug>.json``."""
-        target = Path(directory) if directory is not None else self.path
-        if target is None:
-            raise ValueError("no directory to save into")
         return [
-            position.to_json(target / f"{_slug(position.name)}.json")
-            for position in self.positions
+            position.to_json(path) for position, path in zip(self.positions, paths)
         ]
 
 
@@ -190,9 +196,15 @@ def _slug(name: str) -> str:
 
 
 def list_scenarios(root: str | Path = TRACKING_ROOT) -> list[str]:
-    """Names of every scenario directory under ``root``, ``reality`` first."""
+    """Every directory under ``root``: dated vintages newest-first, then models."""
     root = Path(root)
     if not root.is_dir():
         return []
-    names = sorted(d.name for d in root.iterdir() if d.is_dir() and not d.name.startswith("."))
-    return sorted(names, key=lambda n: (n != REALITY, n))
+    directories = [d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".")]
+    vintages = sorted(
+        (d for d in directories if _vintage_date(d) is not None),
+        key=lambda d: d.name,
+        reverse=True,
+    )
+    models = sorted(d for d in directories if _vintage_date(d) is None)
+    return [d.name for d in vintages] + [d.name for d in models]

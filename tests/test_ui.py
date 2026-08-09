@@ -14,21 +14,29 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 pytest.importorskip("pyqtgraph")
 
-from firetracker.asset_classes import Home, Mortgage  # noqa: E402
+from firetracker.asset_classes import Cash, Home, Mortgage  # noqa: E402
 from firetracker.asset_classes.base import EquityType  # noqa: E402
+from firetracker.portfolio import Portfolio  # noqa: E402
+from firetracker.tracking import Scenario  # noqa: E402
 from firetracker.ui.inspector import (  # noqa: E402
+    DollarAxis,
     InspectorWindow,
     ensure_app,
     load_target,
 )
 
 REPO = Path(__file__).resolve().parents[1]
-REALITY = REPO / "equity_tracking" / "reality"
+REALITY = REPO / "equity_tracking" / "2026-08-08"
 
 
 @pytest.fixture(scope="session")
 def app():
     return ensure_app()
+
+
+@pytest.fixture
+def savings():
+    return Cash(name="savings", market_value=100_000, growth_rate=0.01, start_year=2026)
 
 
 @pytest.fixture
@@ -175,3 +183,150 @@ def test_every_reality_snapshot_opens_and_plots(app):
 def test_a_directory_gives_a_picker(app):
     window = InspectorWindow(load_target(REALITY))
     assert window._picker.count() == len(list(REALITY.glob("*.json")))
+
+
+# ---- the portfolio inspector -----------------------------------------------
+
+
+def test_portfolio_ui_is_lazy_cached_and_not_a_parameter(app, house, savings):
+    book = Portfolio(name="book", positions=[house, savings])
+    assert book._ui is None
+    assert book.ui is book.ui
+    assert book.launch_ui(n_years=15, block=False) == 0
+    assert book.ui.horizon.value() == 15
+
+
+def test_portfolio_totals_view_plots_the_balance_sheet(app, house, savings):
+    inspector = Portfolio(positions=[house, savings]).ui
+    inspector.horizon.setValue(20)
+
+    assert set(inspector._curves) == {"asset_value", "liability", "net_worth"}
+    totals = inspector.active_portfolio().totals(20)
+    plotted = inspector._curves["net_worth"].getData()[1]
+    assert plotted[-1] == pytest.approx(totals["net_worth"][-1])
+
+
+def test_unchecking_a_position_removes_what_it_carried(app, house, savings):
+    """Switching off the levered house has to take its mortgage with it, which
+    is why the projection is rebuilt rather than the line subtracted."""
+    inspector = Portfolio(positions=[house, savings]).ui
+    before = inspector.active_portfolio().totals(10)
+    assert before["liability"].sum() > 0
+
+    inspector._boxes[house.name].setChecked(False)
+    after = inspector.active_portfolio().totals(10)
+
+    assert after["liability"].sum() == 0.0
+    assert "1 of 2 positions" in inspector.status.text()
+
+
+def test_selecting_nothing_says_so_instead_of_crashing(app, house, savings):
+    inspector = Portfolio(positions=[house, savings]).ui
+    inspector._set_all(False)
+
+    assert len(inspector.active_portfolio()) == 0
+    assert "nothing selected" in inspector.status.text()
+
+
+def test_breakdown_views_give_one_curve_per_group(app, house, savings):
+    inspector = Portfolio(positions=[house, savings]).ui
+
+    inspector.mode.setCurrentText("By position")
+    assert set(inspector._curves) == {house.name, savings.name}
+
+    inspector.mode.setCurrentText("By asset class")
+    assert set(inspector._curves) == {"real_estate", "cash"}
+
+    inspector.mode.setCurrentText("Totals")
+    assert set(inspector._curves) == {"asset_value", "liability", "net_worth"}
+
+
+def test_the_real_portfolio_opens_and_plots(app):
+    inspector = Scenario.reality(REPO / "equity_tracking").ui
+    assert "color:#c05" not in inspector.status.text()
+    assert inspector._curves
+    assert "real CAGR" in inspector.summary.text()
+
+
+def test_the_portfolio_window_writes_nothing(app):
+    """Same guarantee as the asset inspector, at the level where it matters most."""
+    directory = REPO / "equity_tracking" / "2026-08-08"
+    before = {p: p.read_bytes() for p in directory.glob("*.json")}
+
+    inspector = Scenario.reality(REPO / "equity_tracking").ui
+    inspector.horizon.setValue(60)
+    inspector.mode.setCurrentText("By position")
+    inspector._set_all(False)
+    inspector._set_all(True)
+
+    assert {p: p.read_bytes() for p in directory.glob("*.json")} == before
+
+
+# ---- axis lines ------------------------------------------------------------
+
+
+def test_today_line_marks_period_zero(app, house):
+    """Everything right of it is a projection; period 0 is the measured point."""
+    inspector = house.ui
+    assert inspector._today_line.value() == house.start_year
+
+
+def test_today_line_follows_an_edited_start_year(app, house):
+    inspector = house.ui
+    inspector._set(inspector._values, "start_year", 2031)
+    assert inspector._today_line.value() == 2031
+
+
+def test_portfolio_today_line_tracks_the_snapshot_year(app, house, savings):
+    inspector = Portfolio(positions=[house, savings]).ui
+    assert inspector._today_line.value() == 2026
+
+    inspector.mode.setCurrentText("By position")
+    assert inspector._today_line.value() == 2026, "survives a view change"
+
+
+# ---- money axis ------------------------------------------------------------
+
+
+def test_dollar_axis_labels_millions(app):
+    axis = DollarAxis(orientation="left")
+    axis.range = [0, 90_000_000]
+
+    assert axis.tickStrings([0, 2e7, 4e7, 9e7], 1.0, 2e7) == [
+        "$0", "$20M", "$40M", "$90M"
+    ]
+
+
+def test_dollar_axis_picks_one_unit_for_the_whole_axis(app):
+    """An axis reading $500k, $1M, $1.5M makes the reader do arithmetic to
+    compare two labels, so the unit comes from the axis range, not per tick."""
+    axis = DollarAxis(orientation="left")
+    axis.range = [0, 2_000_000]
+
+    # Decimals stay constant across the axis so the labels line up: "$1.0M",
+    # not "$1M" between "$0.5M" and "$1.5M".
+    assert axis.tickStrings([500_000, 1_000_000, 1_500_000], 1.0, 500_000) == [
+        "$0.5M", "$1.0M", "$1.5M"
+    ]
+
+
+def test_dollar_axis_scales_down_for_a_small_account(app):
+    axis = DollarAxis(orientation="left")
+    axis.range = [0, 27_000]
+
+    assert axis.tickStrings([0, 5_000, 25_000], 1.0, 5_000) == ["$0", "$5k", "$25k"]
+
+
+def test_dollar_axis_puts_the_minus_outside_the_dollar_sign(app):
+    axis = DollarAxis(orientation="left")
+    axis.range = [-2_000_000, 2_000_000]
+
+    assert axis.tickStrings([-1_500_000], 1.0, 500_000) == ["-$1.5M"]
+
+
+def test_both_windows_use_the_money_axis_and_a_grid(app, house, savings):
+    """Scientific notation on a net-worth chart defeats the point of the window."""
+    for widget in (house.ui, Portfolio(positions=[house, savings]).ui):
+        assert isinstance(widget.plot.getAxis("left"), DollarAxis)
+        assert widget.plot.plotItem.ctrl.xGridCheck.isChecked()
+        assert widget.plot.plotItem.ctrl.yGridCheck.isChecked()

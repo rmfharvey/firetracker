@@ -81,31 +81,78 @@ src/firetracker/asset_classes/   # all position classes live here
   README.md  index of the asset-class notes, the four tax buckets, MAGI, legacy
 src/firetracker/tax/             # rules that span positions
   qsbs.py    the per-issuer §1202 cap: apply_issuer_caps, cap_projection
-src/firetracker/tracking.py      # Scenario: load a directory of snapshots
+src/firetracker/portfolio.py     # Portfolio: all positions summed over time
+src/firetracker/tracking.py      # Scenario(Portfolio): loads a snapshot directory
+src/firetracker/ui/
+  inspector.py            AssetInspector — one position
+  portfolio_inspector.py  PortfolioInspector — the whole balance sheet
 equity_tracking/
-  reality/                       # the real current situation, one JSON per position
-  <other>/                       # alternative models / futures
+  2026-08-08/                    # a dated vintage of reality, one JSON per position
+  <not-a-date>/                  # alternative models / futures
+test_scripts/                    # hand-run launchers, edited by commenting lines out
 tests/                           # pytest, asserts on polars frames
 ```
 
 Run: `uv sync --extra dev && uv run pytest`
 
-### Scratchpad UI
+### Portfolio — combining positions
 
-`src/firetracker/ui/inspector.py` — one class, `AssetInspector`. Parameters
-(left) + pyqtgraph projection (right). Test tool for building intuition, not an
-app; keep it plain.
+`Portfolio` sums the positions into one balance sheet through time. The maths is
+deliberately dull (stack each ledger, group by year); all the behaviour lives in
+the positions where it can be read and changed.
 
 ```python
-position.ui           # lazily built, cached AssetInspector
-position.launch_ui()  # opens the window, blocks until closed
+book.totals(40)          # one row/year: asset_value, liability, equity/net_worth,
+                         #   cash flow, tax columns, net_worth_change, net_worth_growth
+book.by_position(40)     # wide: one column per position
+book.by_kind(40)         # wide: one column per asset class
+book.summary(40)         # start/end net worth, real CAGR, peak liability
+book.without("Specter founder grant", ...)   # copy minus those — the base plan
+book.only("real_estate")                     # copy of just that KIND
+```
+
+- `net_worth_change` / `net_worth_growth` are **null in row 0** — no prior year to
+  compare against, and a zero there would read as "flat" rather than "unknown".
+- `start_year` **raises** if positions carry different vintages. Summing a 2026
+  snapshot with a 2027 one puts different years' dollars in one row.
+- `Scenario(Portfolio)` adds only loading + provenance; the projection maths is shared.
+
+### Snapshot vintages are a record, never overwritten
+
+Directories under `equity_tracking/` **named as ISO dates** are vintages of
+reality. Take a new one by copying the last and updating numbers; the old stays.
+`Scenario.reality()` picks the newest, so a new snapshot needs no code change
+(`latest_vintage()`, `snapshot_vintages()`). Non-date directories are models of
+futures, loaded by name.
+
+Simulations project over a copy and **never write back**. `Portfolio` has no
+save at all. `Scenario.save(dir)` requires an explicit target and raises
+`FileExistsError` rather than clobbering — a projection that quietly rewrote a
+snapshot would destroy the only copy of what it was checked against.
+
+### Scratchpad UI
+
+Two classes, both "controls left, pyqtgraph plot right". Test tools for building
+intuition, not an app; keep them plain.
+
+`AssetInspector` — one position, every parameter editable.
+`PortfolioInspector` — all positions, tick/untick each, totals or breakdown views.
+
+```python
+position.ui / position.launch_ui()     # AssetInspector
+portfolio.ui / portfolio.launch_ui()   # PortfolioInspector
 ```
 ```bash
-uv run --extra ui python -m firetracker.ui equity_tracking/reality          # picker
-uv run --extra ui python -m firetracker.ui equity_tracking/reality/hsa.json
+uv run --extra ui python -m firetracker.ui                            # portfolio, newest vintage
+uv run --extra ui python -m firetracker.ui equity_tracking/2026-08-08 # position picker
+uv run --extra ui python -m firetracker.ui equity_tracking/2026-08-08/hsa.json
+uv run --extra ui python test_scripts/launch_portfolio.py
+uv run --extra ui python test_scripts/launch_inspectors.py
 ```
 
 - **Never writes to disk.** Nothing in `ui/` calls `to_json`. Enforced by a test.
+- Unticking a position in the portfolio view **rebuilds the projection without
+  it** rather than subtracting its line, so its liabilities go too.
 - Edits go to a copy of `to_dict()`, and each change **rebuilds** the position via
   `from_dict` rather than setting attributes — so `__post_init__` still runs
   (`Home` re-syncs its mortgage) and the window matches what the same numbers in
@@ -114,8 +161,8 @@ uv run --extra ui python -m firetracker.ui equity_tracking/reality/hsa.json
   class gets a UI for free. Nested `EquityType` fields recurse into a group box.
 - Qt is an optional extra (`--extra ui`) and is imported lazily inside
   `EquityType.ui` — the model layer stays polars-only.
-- `_ui` is a plain class attribute, deliberately un-annotated so dataclass
-  ignores it and it never reaches `to_dict`.
+- `_ui` is a plain class attribute on both `EquityType` and `Portfolio`,
+  deliberately un-annotated so dataclass ignores it and it never reaches `to_dict`.
 
 ### Snapshots
 

@@ -1,0 +1,13 @@
+{
+  "type": "TraditionalAccount",
+  "name": "Emily 401(k)",
+  "as_of": "2026-08-08",
+  "notes": "PLACEHOLDER. Ross gave ~$500,000 from memory on 2026-08-09; not read off a portal, not in docs/initial_info.md. Replace with the statement balance, the plan name and the account number, the way the Tesla files are documented.\n\nMODELED AS 100% TRADITIONAL, which is a guess. If any of it is a Roth 401(k) sub-account, split it into a second RothAccount file - the same split that matters on Ross's Tesla plan matters here, and this balance is larger. Traditional dollars are 100% ordinary income AND 100% ACA MAGI on the way out; Roth dollars are neither, so getting this wrong moves the subsidy-cliff answer.\n\nNo contributions modeled: Emily earns ~$325k total comp (docs/initial_info.md), so she is very likely deferring the full employee limit plus a match, and leaving annual_contribution at zero understates this account materially between now and the move. growth_rate 0.05 real is an assumption, not a holding-level number.",
+
+  "market_value": 500000.0,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "employer_match": 0.0,
+  "annual_withdrawal": 0.0,
+  "contributions_pre_tax": true
+}
