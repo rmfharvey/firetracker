@@ -11,6 +11,10 @@ dependencies = [
 dev = [
     "pytest>=8.0",
 ]
+ui = [
+    "pyqtgraph>=0.14.0",
+    "pyside6>=6.11.1",
+]
 
 [build-system]
 requires = ["hatchling"]

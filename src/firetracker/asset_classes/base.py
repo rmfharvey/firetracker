@@ -166,6 +166,10 @@ class EquityType(ABC):
 
     KIND: ClassVar[str] = "equity"
 
+    # Not annotated, so dataclass leaves it alone: it is a cache, not a
+    # parameter, and must never reach ``to_dict``.
+    _ui = None
+
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
         REGISTRY[cls.__name__] = cls
@@ -244,6 +248,41 @@ class EquityType(ABC):
     def describe(self) -> dict:
         """Every parameter, flat, so a scenario can be printed or diffed."""
         return {f.name: getattr(self, f.name) for f in fields(self)}
+
+    # ---- the scratchpad UI ------------------------------------------------
+
+    @property
+    def ui(self):
+        """This position's inspector: parameters on the left, projection on the right.
+
+        Built on first access and cached. Qt is imported here rather than at
+        module scope so the model itself keeps working with nothing but polars
+        installed — the UI is an optional extra (``uv sync --extra ui``).
+
+        The inspector edits a *copy* of these parameters and never writes to
+        disk, so nothing you do in the window changes this object or its
+        snapshot file.
+        """
+        if self._ui is None:
+            from ..ui.inspector import AssetInspector, ensure_app
+
+            ensure_app()
+            self._ui = AssetInspector(self)
+        return self._ui
+
+    def launch_ui(self, n_years: int = 40, block: bool = True) -> int:
+        """Open the inspector window. Blocks until it is closed unless told not to."""
+        from ..ui.inspector import ensure_app
+
+        app = ensure_app()
+        widget = self.ui
+        widget.horizon.setValue(n_years)
+        if not widget.isVisible():
+            # Only on first open, so a window you have already resized stays put.
+            widget.resize(1400, 820)
+        widget.show()
+        widget.raise_()
+        return app.exec() if block else 0
 
     # ---- snapshots on disk -----------------------------------------------
 

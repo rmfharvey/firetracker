@@ -90,6 +90,33 @@ tests/                           # pytest, asserts on polars frames
 
 Run: `uv sync --extra dev && uv run pytest`
 
+### Scratchpad UI
+
+`src/firetracker/ui/inspector.py` — one class, `AssetInspector`. Parameters
+(left) + pyqtgraph projection (right). Test tool for building intuition, not an
+app; keep it plain.
+
+```python
+position.ui           # lazily built, cached AssetInspector
+position.launch_ui()  # opens the window, blocks until closed
+```
+```bash
+uv run --extra ui python -m firetracker.ui equity_tracking/reality          # picker
+uv run --extra ui python -m firetracker.ui equity_tracking/reality/hsa.json
+```
+
+- **Never writes to disk.** Nothing in `ui/` calls `to_json`. Enforced by a test.
+- Edits go to a copy of `to_dict()`, and each change **rebuilds** the position via
+  `from_dict` rather than setting attributes — so `__post_init__` still runs
+  (`Home` re-syncs its mortgage) and the window matches what the same numbers in
+  a file would give.
+- Editors are generated from `dataclasses.fields` + type hints, so a new asset
+  class gets a UI for free. Nested `EquityType` fields recurse into a group box.
+- Qt is an optional extra (`--extra ui`) and is imported lazily inside
+  `EquityType.ui` — the model layer stays polars-only.
+- `_ui` is a plain class attribute, deliberately un-annotated so dataclass
+  ignores it and it never reaches `to_dict`.
+
 ### Snapshots
 
 Every position initializes from JSON. One file = one position as of one date.
