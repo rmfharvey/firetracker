@@ -1,0 +1,134 @@
+[
+  {
+    "date": "2015-02-14",
+    "cost": 495.92,
+    "description": "1-800 Contacts order 9338691148 - contact lenses, shipped; from account order history, mailbox not searched this far back; OUTSIDE the window, which starts 2016-01-25",
+    "reference": "receipts/2015-02-14_1-800-Contacts-order-9338691148.md"
+  },
+  {
+    "date": "2016-02-18",
+    "cost": 495.92,
+    "description": "1-800 Contacts order 9311433063 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2016-02-18_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2017-02-03",
+    "cost": 518.91,
+    "description": "1-800 Contacts order 9121645479 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2017-02-03_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2017-03-02",
+    "cost": 251.96,
+    "description": "1-800 Contacts order 9433072898 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2017-03-02_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2017-03-07",
+    "cost": 523.91,
+    "description": "1-800 Contacts order 9423635789 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2017-03-07_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2019-04-22",
+    "cost": 329.0,
+    "description": "Palo Alto Medical Foundation (Sutter Health) patient balance paid - MasterCard x8135, auth 912613",
+    "reference": "receipts/2019-04-22_Thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2019-08-01",
+    "cost": 225.0,
+    "description": "Palo Alto Medical Foundation (Sutter Health) patient balance paid - statement dated 2019-07-20, Visa x0299, auth 001786",
+    "reference": "receipts/2019-08-01_Thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2019-08-23",
+    "cost": 174.4,
+    "description": "Palo Alto Medical Foundation (Sutter Health) patient balance paid - statement dated 2019-08-19, Visa x0299, auth 023249",
+    "reference": "receipts/2019-08-23_Thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2021-01-12",
+    "cost": 551.0,
+    "description": "Palo Alto Medical Foundation (Sutter Health) patient balance paid - statements Nov 2020/Dec 2020/Jan 2021, Visa x0299, auth 012119",
+    "reference": "receipts/2021-01-12_Thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2021-02-22",
+    "cost": 571.91,
+    "description": "1-800 Contacts order 0107345270 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2021-02-22_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2021-10-31",
+    "cost": 551.92,
+    "description": "1-800 Contacts order 0111528551 - Dailies AquaComfort Plus 90pk contact lenses",
+    "reference": "receipts/2021-10-31_1-800-CONTACTS-Order-Confirmation.md"
+  },
+  {
+    "date": "2022-12-04",
+    "cost": 549.92,
+    "description": "1-800 Contacts order 0118153405 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2022-12-04_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2023-03-09",
+    "cost": 313.0,
+    "description": "Palo Alto Medical Foundation (Sutter Health) patient balance paid - Visa x0299, auth 009346",
+    "reference": "receipts/2023-03-09_Thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2023-08-11",
+    "cost": 639.92,
+    "description": "1-800 Contacts order 0122576326 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2023-08-11_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2023-11-20",
+    "cost": null,
+    "description": "Tahoe Forest bill forwarded by Emily Hazelroth - amount not in the email body; four photos of the bill are attached to the Gmail message and must be read manually",
+    "reference": "receipts/2023-11-20_TF-bill.md"
+  },
+  {
+    "date": "2024-07-28",
+    "cost": 194.97,
+    "description": "1-800 Contacts order 0129018735 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2024-07-28_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2024-11-17",
+    "cost": 379.95,
+    "description": "1-800 Contacts order 0131178911 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2024-11-17_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2025-05-27",
+    "cost": 194.97,
+    "description": "1-800 Contacts order 0134958324 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2025-05-27_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2025-08-26",
+    "cost": 719.92,
+    "description": "1-800 Contacts order 0136886153 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2025-08-26_Thank-you-for-your-order-Ross.md"
+  },
+  {
+    "date": "2025-09-10",
+    "cost": 30.0,
+    "description": "Sutter Health patient balance paid in full - Visa x0572, auth 954774, receipt 104894261, account ****6466",
+    "reference": "receipts/2025-09-10_Ross-thank-you-for-your-payment.md"
+  },
+  {
+    "date": "2026-07-22",
+    "cost": 153.0,
+    "description": "Tread Labs order 26231265 - Carbon Fiber SL Insoles (HSA-eligible orthotic insoles), $124 goods + $18 shipping + $12 tax",
+    "reference": "receipts/2026-07-22_Order-26231265-confirmed.md"
+  },
+  {
+    "date": "2026-07-26",
+    "cost": 783.92,
+    "description": "1-800 Contacts order 0143958745 - Dailies AquaComfort Plus contact lenses",
+    "reference": "receipts/2026-07-26_Thank-you-for-your-order-Ross.md"
+  }
+]
