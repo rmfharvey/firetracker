@@ -11,10 +11,12 @@ import pytest
 from firetracker.asset_classes import (
     HSA,
     Cash,
+    CashOnHand,
     RothAccount,
     TaxableBrokerage,
     TraditionalAccount,
     from_dict,
+    from_json,
 )
 
 TODAY = dt.date(2026, 8, 8)
@@ -96,6 +98,105 @@ def test_the_cash_sleeve_does_not_grow():
 def test_balance_at_reads_a_single_year():
     acct = account(growth_rate=0.05)
     assert acct.balance_at(2036) == pytest.approx(100_000 * 1.05**10)
+
+
+# ---- opening an account mid-projection -------------------------------------
+
+
+def test_an_account_opened_later_is_not_held_before_acquisition():
+    acct = account(TaxableBrokerage, acquired_year=2030)
+    df = acct.project(6)
+
+    assert df["held"].to_list() == [False] * 4 + [True] * 3
+    assert df.filter(df["year"] < 2030)["asset_value"].sum() == 0.0
+
+
+def test_opening_an_account_absorbs_the_cash_and_fixes_the_value():
+    """`market_value` on a later-acquired account is the amount invested *at
+    acquisition* — not a today-value to pre-compound. So the opening year shows
+    exactly that value, books it as cash out, and growth starts the next year."""
+    acct = account(TaxableBrokerage, market_value=100_000, growth_rate=0.05,
+                   acquired_year=2030)
+    df = acct.project(6)
+    value = dict(zip(df["year"], df["asset_value"]))
+    flows = dict(zip(df["year"], df["cash_flow"]))
+
+    assert flows[2030] == pytest.approx(-100_000), "opening the account is cash out"
+    assert value[2030] == pytest.approx(100_000), "not pre-compounded from today"
+    assert value[2031] == pytest.approx(105_000), "growth runs from acquisition"
+    assert value[2032] == pytest.approx(110_250)
+    assert flows[2031] == 0.0, "the outlay happens once"
+
+
+def test_contributions_still_apply_in_the_opening_year():
+    acct = account(RothAccount, market_value=100_000, growth_rate=0.05,
+                   acquired_year=2030, annual_contribution=10_000)
+    row = dict(zip(acct.project(5)["year"], acct.project(5).iter_rows(named=True)))
+
+    assert row[2030]["cash_flow"] == pytest.approx(-110_000)
+    assert row[2030]["asset_value"] == pytest.approx(110_000)
+    assert row[2031]["asset_value"] == pytest.approx(110_000 * 1.05 + 10_000)
+
+
+# ---- cash on hand ----------------------------------------------------------
+
+
+def test_cash_on_hand_is_flat_with_no_flows():
+    pool = account(CashOnHand, market_value=53_955.63, growth_rate=0.0)
+    df = pool.project(10)
+
+    assert df["asset_value"].to_list() == pytest.approx([53_955.63] * 11)
+    assert df["cash_flow"].sum() == 0.0
+    assert df["taxable_income"].sum() == 0.0, "a 0% yield leaves nothing to tax"
+    assert df["kind"][0] == "cash"
+    assert df["liquidity"][0] == "liquid"
+
+
+def test_a_scheduled_deposit_raises_the_balance_and_absorbs_household_cash():
+    pool = account(CashOnHand, market_value=50_000, growth_rate=0.0,
+                   scheduled_flows={2028: 20_000})
+    df = pool.project(4)
+
+    assert df["asset_value"].to_list() == pytest.approx(
+        [50_000, 50_000, 70_000, 70_000, 70_000]
+    )
+    assert df["cash_flow"].to_list() == pytest.approx([0.0, 0.0, -20_000, 0.0, 0.0])
+
+
+def test_a_scheduled_withdrawal_releases_cash_to_the_household():
+    pool = account(CashOnHand, market_value=50_000, growth_rate=0.0,
+                   scheduled_flows={2027: -15_000})
+    df = pool.project(3)
+
+    assert df["asset_value"].to_list() == pytest.approx(
+        [50_000, 35_000, 35_000, 35_000]
+    )
+    assert df["cash_flow"].to_list() == pytest.approx([0.0, 15_000, 0.0, 0.0])
+
+
+def test_overdrawing_the_pool_raises_and_names_the_year():
+    """An overdrawn plan is a wrong answer, not a warning."""
+    pool = account(CashOnHand, market_value=10_000, growth_rate=0.0,
+                   scheduled_flows={2027: -4_000, 2029: -8_000})
+
+    with pytest.raises(ValueError, match="2029"):
+        pool.project(5)
+
+
+def test_cash_on_hand_refuses_to_grow():
+    with pytest.raises(ValueError, match="growth_rate"):
+        account(CashOnHand, growth_rate=0.05)
+
+
+def test_cash_on_hand_round_trips_with_int_flow_years(tmp_path):
+    """json.dumps stringifies int keys; loading must turn them back into years."""
+    pool = account(CashOnHand, market_value=50_000, growth_rate=0.0,
+                   scheduled_flows={2030: -5_000, 2028: 1_000})
+    reloaded = from_json(pool.to_json(tmp_path / "pool.json"))
+
+    assert isinstance(reloaded, CashOnHand)
+    assert reloaded.scheduled_flows == {2030: -5_000, 2028: 1_000}
+    assert reloaded.project(10).equals(pool.project(10))
 
 
 # ---- Cash ------------------------------------------------------------------

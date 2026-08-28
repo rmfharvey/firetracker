@@ -1,0 +1,11 @@
+{
+  "type": "RothAccount",
+  "name": "Roth IRA",
+  "as_of": "2026-08-08",
+  "notes": "Brokerage account 230494567, $52,237.63 read off the portal 2026-08-08. Reconciles with docs/initial_info.md ($51,272.58) plus growth. Ross's tiny $9.01 traditional IRA from the spec is not modeled - immaterial, but it is not nothing: any traditional IRA balance triggers the pro-rata rule on a backdoor Roth contribution, so it is worth clearing to zero rather than ignoring. growth_rate 0.05 real is a placeholder; holdings unknown.",
+
+  "market_value": 52237.63,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0
+}

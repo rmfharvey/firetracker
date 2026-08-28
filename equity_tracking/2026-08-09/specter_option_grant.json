@@ -1,0 +1,37 @@
+{
+  "type": "StartupEquity",
+  "name": "Specter option grant",
+  "issuer": "Specter",
+  "as_of": "2026-08-08",
+  "notes": "GRANT 1 of 2. The standard employee grant: 30,000 shares, 4-year vest, 1-year cliff, vesting from 2025-05-26. Confirmed by Ross. Exercised as part of the single full early exercise on 2025-09-03 at $0.35 with ZERO spread (no AMT preference), 83(b) filed on IRS Form 15620 - note the exercise happened ~3 months into vesting and BEFORE the cliff, which the 83(b) is exactly what makes workable. The other grant is specter_founder_grant.json (57,000 shares, 6-year vest); together they are the 87,000 shares and $30,450 basis in docs/initial_info.md. CAP TABLE IS A GUESS: ownership_pct is the spec's LEAN case (0.435% total) split by share count, 30/87 of it here; common_pool_pct and preference_stack are the same LEAN guesses and are cap-table-wide, not per-grant. qsbs_cap is the FULL $15M because the cap is per taxpayer per issuer, not per grant: firetracker.tax.qsbs reallocates it across every position sharing issuer=Specter, so neither grant may claim it twice. Project through cap_projection(), not combine(), or the exclusion is double-counted. growth_rate moves the 409A mark only; it does not touch the exit math.",
+
+  "market_value": 105600.0,
+  "cost_basis": 10500.0,
+  "growth_rate": 0.15,
+  "disposed_year": null,
+  "disposal_cost_pct": 0.0,
+
+  "shares": 30000.0,
+  "strike_price": 0.35,
+  "fmv_per_share": 3.52,
+  "exercise_date": "2025-09-03",
+
+  "vesting_start": "2025-05-26",
+  "vesting_years": 4.0,
+  "cliff_years": 1.0,
+  "value_vested_only": false,
+
+  "_cap_table": "LEAN case, docs/initial_info.md. HEAVY case: ownership_pct 0.001, common_pool_pct 0.35, preference_stack 250000000.",
+  "ownership_pct": 0.0015,
+  "common_pool_pct": 0.45,
+  "preference_stack": 150000000.0,
+  "participating": false,
+  "annual_dilution_rate": 0.0,
+  "exit_valuation": null,
+
+  "_qsbs": "Clock runs from the 2025-09-03 exercise for BOTH grants, so both reach 100% federal exclusion on 2030-09-03 (50% from 2028-09-03, 75% from 2029-09-03). California does not conform.",
+  "qsbs_eligible": true,
+  "qsbs_cap": 15000000.0,
+  "state_conforms_to_qsbs": false,
+  "disposal_date": null
+}

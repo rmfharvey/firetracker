@@ -136,6 +136,82 @@ def add_axis_lines(plot: pg.PlotWidget):
     return today
 
 
+# Event markers are amber so they cannot be mistaken for the grey dashed
+# today-line: today is where measurement stops, an event is where the scenario
+# intervenes.
+EVENT_LINE_COLOUR = "#cc8b2d"
+
+
+class EventMarkers:
+    """Vertical markers for scenario events on a money plot.
+
+    One dashed line per *enabled* event year, plus a hoverable triangle pinned
+    just under the top of the view showing the events' ``display_description``.
+    Several events in one year share one marker, their descriptions joined with
+    newlines. ``set_events`` rebuilds everything from scratch, so a refresh can
+    hand in the current working events and the plot stays truthful.
+
+    Takes anything with ``enabled``, ``year`` and ``display_description`` —
+    duck-typed on purpose, so this module never imports the events model.
+    """
+
+    def __init__(self, plot: pg.PlotWidget) -> None:
+        self._plot = plot
+        self._lines: list[pg.InfiniteLine] = []
+        self._descriptions: dict[int, str] = {}
+        self._scatter = pg.ScatterPlotItem(
+            symbol="t",
+            size=13,
+            pen=pg.mkPen(EVENT_LINE_COLOUR),
+            brush=pg.mkBrush(EVENT_LINE_COLOUR),
+            hoverable=True,
+            hoverSize=17,
+            tip=lambda x, y, data: data,  # hover shows the description(s)
+        )
+        self._scatter.setZValue(20)
+        # ignoreBounds: the markers ride whatever view the data decides on;
+        # they must not feed back into the autorange.
+        plot.plotItem.addItem(self._scatter, ignoreBounds=True)
+        plot.getViewBox().sigRangeChanged.connect(self._reposition)
+
+    def years(self) -> list[int]:
+        """The marked years, ascending."""
+        return list(self._descriptions)
+
+    def set_events(self, events) -> None:
+        """Rebuild the markers. Disabled events get nothing."""
+        for line in self._lines:
+            self._plot.removeItem(line)
+        self._lines = []
+
+        grouped: dict[int, list[str]] = {}
+        for event in events:
+            if event.enabled:
+                grouped.setdefault(event.year, []).append(event.display_description)
+        self._descriptions = {year: "\n".join(grouped[year]) for year in sorted(grouped)}
+
+        pen = pg.mkPen(EVENT_LINE_COLOUR, width=1, style=QtCore.Qt.PenStyle.DashLine)
+        for year, text in self._descriptions.items():
+            line = pg.InfiniteLine(pos=year, angle=90, movable=False, pen=pen)
+            line.setToolTip(text)
+            self._plot.plotItem.addItem(line, ignoreBounds=True)
+            self._lines.append(line)
+        self._reposition()
+
+    def _reposition(self, *_args) -> None:
+        """Keep the hover triangles pinned just under the top of the view."""
+        if not self._descriptions:
+            self._scatter.setData([])
+            return
+        (_x0, _x1), (y0, y1) = self._plot.getViewBox().viewRange()
+        y = y1 - 0.04 * (y1 - y0)
+        self._scatter.setData(
+            x=list(self._descriptions),
+            y=[y] * len(self._descriptions),
+            data=list(self._descriptions.values()),
+        )
+
+
 # Parameters that describe the snapshot rather than the model. Shown, but as
 # text — editing them here would only invite confusion about what got saved.
 TEXT_FIELDS = {"issuer"}
@@ -182,6 +258,126 @@ def _int_range(field_name: str) -> tuple[int, int]:
     return -1_000_000, 1_000_000
 
 
+class FieldEditors:
+    """One Qt control per dataclass field, each writing into a plain dict.
+
+    Extracted from :class:`AssetInspector` so the portfolio window's event
+    editors reuse the same controls rather than growing a second copy. Every
+    control is wired the same way: it writes its value into ``values[key]``
+    and then calls ``on_change``, whose job is to rebuild whatever depends on
+    the dict — rebuild-don't-mutate, never attribute-setting.
+    """
+
+    def __init__(self, on_change) -> None:
+        self._on_change = on_change
+
+    def set(self, values: dict, key: str, value: Any) -> None:
+        values[key] = value
+        self._on_change()
+
+    def editor(self, key: str, values: dict, annotation) -> QtWidgets.QWidget | None:
+        """Build the right control for one parameter, wired to write into ``values``."""
+        current = values[key]
+        options = _options(annotation)
+        optional = _is_optional(annotation)
+
+        if key in TEXT_FIELDS or (current is None and not optional):
+            label = QtWidgets.QLabel(str(current) if current is not None else "—")
+            label.setWordWrap(True)
+            label.setStyleSheet("color:#888")
+            return label
+
+        if bool in options:
+            box = QtWidgets.QCheckBox()
+            box.setChecked(bool(current))
+            box.toggled.connect(lambda v, k=key, d=values: self.set(d, k, v))
+            return box
+
+        if _dt.date in options:
+            return self._date_editor(key, values, optional)
+
+        if float in options or int in options:
+            return self._number_editor(key, values, options, optional)
+
+        return None
+
+    def _number_editor(
+        self, key: str, values: dict, options: list, optional: bool
+    ) -> QtWidgets.QWidget:
+        current = values[key]
+        is_int = int in options and float not in options
+
+        if is_int:
+            spin: QtWidgets.QAbstractSpinBox = QtWidgets.QSpinBox()
+            low, high = _int_range(key)
+            spin.setRange(low, high)
+            spin.setValue(int(current) if current is not None else _dt.date.today().year)
+        else:
+            style = _spin_style(key)
+            spin = QtWidgets.QDoubleSpinBox()
+            spin.setDecimals(style["decimals"])
+            spin.setRange(style["low"], style["high"])
+            spin.setSingleStep(style["step"])
+            spin.setValue(float(current) if current is not None else 0.0)
+
+        # Thousands separators help on balances and hurt on years: "2,026".
+        spin.setGroupSeparatorShown("year" not in key.lower())
+        spin.setKeyboardTracking(False)
+        spin.valueChanged.connect(lambda v, k=key, d=values: self.set(d, k, v))
+
+        if not optional:
+            return spin
+        return self._optional_wrapper(key, values, spin, current is not None, spin.value)
+
+    def _date_editor(self, key: str, values: dict, optional: bool) -> QtWidgets.QWidget:
+        current = values[key]
+        edit = QtWidgets.QDateEdit()
+        edit.setCalendarPopup(True)
+        edit.setDisplayFormat("yyyy-MM-dd")
+        edit.setDate(
+            QtCore.QDate.fromString(current, "yyyy-MM-dd")
+            if current
+            else QtCore.QDate.currentDate()
+        )
+        edit.dateChanged.connect(
+            lambda d, k=key, v=values: self.set(v, k, d.toString("yyyy-MM-dd"))
+        )
+        if not optional:
+            return edit
+        return self._optional_wrapper(
+            key, values, edit, current is not None,
+            lambda: edit.date().toString("yyyy-MM-dd"),
+        )
+
+    def _optional_wrapper(
+        self,
+        key: str,
+        values: dict,
+        widget: QtWidgets.QWidget,
+        enabled: bool,
+        read,
+    ) -> QtWidgets.QWidget:
+        """A None-able parameter needs somewhere to say "not set" — a spinbox
+        showing 0 is a different model from one showing nothing at all.
+        ``read`` returns the widget's current value when the box is re-ticked."""
+        wrapper = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(wrapper)
+        row.setContentsMargins(0, 0, 0, 0)
+
+        toggle = QtWidgets.QCheckBox("set")
+        toggle.setChecked(enabled)
+        widget.setEnabled(enabled)
+        row.addWidget(widget, 1)
+        row.addWidget(toggle)
+
+        def on_toggle(checked: bool) -> None:
+            widget.setEnabled(checked)
+            self.set(values, key, read() if checked else None)
+
+        toggle.toggled.connect(on_toggle)
+        return wrapper
+
+
 class AssetInspector(QtWidgets.QWidget):
     """Editable parameters for one position, next to its projection.
 
@@ -203,6 +399,7 @@ class AssetInspector(QtWidgets.QWidget):
         self._values = position.to_dict()
         self._defaults = copy.deepcopy(self._values)
         self._position = position
+        self._fields = FieldEditors(self.refresh)
         self._curves: dict[str, pg.PlotDataItem] = {}
         self._building = True
 
@@ -304,111 +501,12 @@ class AssetInspector(QtWidgets.QWidget):
                 layout.addWidget(box)
                 continue
 
-            widget = self._editor(f.name, values, annotation)
+            widget = self._fields.editor(f.name, values, annotation)
             if widget is not None:
                 form.addRow(f.name, widget)
 
-    def _editor(self, key: str, values: dict, annotation) -> QtWidgets.QWidget | None:
-        """Build the right control for one parameter, wired to write into ``values``."""
-        current = values[key]
-        options = _options(annotation)
-        optional = _is_optional(annotation)
-
-        if key in TEXT_FIELDS or (current is None and not optional):
-            label = QtWidgets.QLabel(str(current) if current is not None else "—")
-            label.setWordWrap(True)
-            label.setStyleSheet("color:#888")
-            return label
-
-        if bool in options:
-            box = QtWidgets.QCheckBox()
-            box.setChecked(bool(current))
-            box.toggled.connect(lambda v, k=key, d=values: self._set(d, k, v))
-            return box
-
-        if _dt.date in options:
-            return self._date_editor(key, values, optional)
-
-        if float in options or int in options:
-            return self._number_editor(key, values, options, optional)
-
-        return None
-
-    def _number_editor(
-        self, key: str, values: dict, options: list, optional: bool
-    ) -> QtWidgets.QWidget:
-        current = values[key]
-        is_int = int in options and float not in options
-
-        if is_int:
-            spin: QtWidgets.QAbstractSpinBox = QtWidgets.QSpinBox()
-            low, high = _int_range(key)
-            spin.setRange(low, high)
-            spin.setValue(int(current) if current is not None else _dt.date.today().year)
-        else:
-            style = _spin_style(key)
-            spin = QtWidgets.QDoubleSpinBox()
-            spin.setDecimals(style["decimals"])
-            spin.setRange(style["low"], style["high"])
-            spin.setSingleStep(style["step"])
-            spin.setValue(float(current) if current is not None else 0.0)
-
-        # Thousands separators help on balances and hurt on years: "2,026".
-        spin.setGroupSeparatorShown("year" not in key.lower())
-        spin.setKeyboardTracking(False)
-        spin.valueChanged.connect(lambda v, k=key, d=values: self._set(d, k, v))
-
-        if not optional:
-            return spin
-        return self._optional_wrapper(key, values, spin, current is not None)
-
-    def _date_editor(self, key: str, values: dict, optional: bool) -> QtWidgets.QWidget:
-        current = values[key]
-        edit = QtWidgets.QDateEdit()
-        edit.setCalendarPopup(True)
-        edit.setDisplayFormat("yyyy-MM-dd")
-        edit.setDate(
-            QtCore.QDate.fromString(current, "yyyy-MM-dd")
-            if current
-            else QtCore.QDate.currentDate()
-        )
-        edit.dateChanged.connect(
-            lambda d, k=key, v=values: self._set(v, k, d.toString("yyyy-MM-dd"))
-        )
-        if not optional:
-            return edit
-        return self._optional_wrapper(key, values, edit, current is not None)
-
-    def _optional_wrapper(
-        self, key: str, values: dict, widget: QtWidgets.QWidget, enabled: bool
-    ) -> QtWidgets.QWidget:
-        """A None-able parameter needs somewhere to say "not set" — a spinbox
-        showing 0 is a different model from one showing nothing at all."""
-        wrapper = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(wrapper)
-        row.setContentsMargins(0, 0, 0, 0)
-
-        toggle = QtWidgets.QCheckBox("set")
-        toggle.setChecked(enabled)
-        widget.setEnabled(enabled)
-        row.addWidget(widget, 1)
-        row.addWidget(toggle)
-
-        def on_toggle(checked: bool) -> None:
-            widget.setEnabled(checked)
-            if not checked:
-                self._set(values, key, None)
-            elif isinstance(widget, QtWidgets.QDateEdit):
-                self._set(values, key, widget.date().toString("yyyy-MM-dd"))
-            else:
-                self._set(values, key, widget.value())
-
-        toggle.toggled.connect(on_toggle)
-        return wrapper
-
     def _set(self, values: dict, key: str, value: Any) -> None:
-        values[key] = value
-        self.refresh()
+        self._fields.set(values, key, value)
 
     # ---- right: plot ------------------------------------------------------
 

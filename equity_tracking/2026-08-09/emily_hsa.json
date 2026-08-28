@@ -1,0 +1,13 @@
+{
+  "type": "HSA",
+  "name": "Emily HSA",
+  "as_of": "2026-08-08",
+  "notes": "$11,000 on 2026-08-27, given by Ross from memory - not read off a portal. Replace with the statement balance, the custodian and the account number, the way the Tesla files are documented.\n\ncash_sleeve 0.0 is a GUESS that the whole balance is invested. Most HSA custodians hold a non-investable cash minimum ($1,000-$2,000 is typical) before sweeping to funds; at an $11,000 balance that sleeve could be a fifth of the account, so confirm it. Ross's HSA carries a $2,000 sleeve for exactly this reason.\n\ndistribution_yield 0.015 is a guess at the funds' dividend yield and exists ONLY for California: CA does not recognize HSAs, so internal dividends and interest are CA-taxable every year on both spouses' HSAs. See hsa.md.\n\nTWO HSAs, ONE FAMILY LIMIT. An HSA is individually owned, so Emily's is a separate position from Ross's - but the 2026 family contribution limit ($8,750 + $1,000 catch-up per spouse at 55+) is SHARED across both accounts, not per account. Whenever contributions get modeled, budget them against the household limit, not per file. No contributions are modeled yet.\n\ngrowth_rate 0.06 matches Ross's HSA; holdings unknown.",
+  "market_value": 11000.0,
+  "growth_rate": 0.06,
+  "cash_sleeve": 0.0,
+  "distribution_yield": 0.015,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0,
+  "qualified_medical_withdrawals": true
+}

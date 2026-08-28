@@ -24,25 +24,21 @@ withdrawal is cash *in* (positive). An **employer match never touches household
 cash** — it is compensation that goes straight into the account — so it grows the
 balance without appearing in ``cash_flow``.
 
+One more class lives here that is deliberately **not** an ``InvestmentAccount``:
+:class:`CashOnHand`, the household cash pool that scenario events settle
+against. It cannot grow at all, so it gets none of the compounding machinery.
+
 Notes for each class, including the strategy and the inheritance consequences:
-``cash.md``, ``taxable_brokerage.md``, ``retirement_accounts.md``, ``hsa.md``.
+``cash.md``, ``cash_on_hand.md``, ``taxable_brokerage.md``,
+``retirement_accounts.md``, ``hsa.md``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar
 
 from .base import EquityType, LedgerRow
-
-__all__ = [
-    "InvestmentAccount",
-    "Cash",
-    "TaxableBrokerage",
-    "TraditionalAccount",
-    "RothAccount",
-    "HSA",
-]
 
 
 @dataclass
@@ -144,7 +140,16 @@ class InvestmentAccount(EquityType):
             return LedgerRow(asset_value=state["balance"])
 
         opening = state["balance"]
-        grown = self.grow(opening)
+        opening_cash = 0.0
+        if self.acquired_year is not None and year == self.acquired_year:
+            # The account opens this year: ``market_value`` is the amount put in
+            # *at acquisition*, not a today-value to pre-compound, so it has not
+            # grown yet. Putting it in absorbs that much household cash; growth
+            # starts next year.
+            grown = opening
+            opening_cash = -opening
+        else:
+            grown = self.grow(opening)
 
         contribution = self.contribution_for(year)
         match = self.match_for(year)
@@ -157,7 +162,7 @@ class InvestmentAccount(EquityType):
         state["balance"] = grown + contribution + match - withdrawal
         return LedgerRow(
             asset_value=state["balance"],
-            cash_flow=withdrawal - contribution,
+            cash_flow=opening_cash + withdrawal - contribution,
             **tax,
         )
 
@@ -190,6 +195,7 @@ class Cash(InvestmentAccount):
     """
 
     KIND: ClassVar[str] = "cash"
+    LIQUIDITY: ClassVar[str] = "liquid"
 
     def _tax(self, *, contribution, withdrawal, opening, state) -> dict:
         return {"taxable_income": self.distributions(opening)}
@@ -209,6 +215,7 @@ class TaxableBrokerage(InvestmentAccount):
     """
 
     KIND: ClassVar[str] = "brokerage"
+    LIQUIDITY: ClassVar[str] = "liquid"
 
     def _tax(self, *, contribution, withdrawal, opening, state) -> dict:
         dividends = self.distributions(opening)
@@ -248,6 +255,7 @@ class TraditionalAccount(InvestmentAccount):
     which this class does not otherwise track."""
 
     KIND: ClassVar[str] = "tax_deferred"
+    LIQUIDITY: ClassVar[str] = "semiliquid"
 
     def _tax(self, *, contribution, withdrawal, opening, state) -> dict:
         return {
@@ -269,6 +277,7 @@ class RothAccount(InvestmentAccount):
     """
 
     KIND: ClassVar[str] = "tax_free"
+    LIQUIDITY: ClassVar[str] = "semiliquid"
 
 
 @dataclass
@@ -290,6 +299,7 @@ class HSA(InvestmentAccount):
     before 65 that this class does not compute."""
 
     KIND: ClassVar[str] = "hsa"
+    LIQUIDITY: ClassVar[str] = "semiliquid"
 
     def _tax(self, *, contribution, withdrawal, opening, state) -> dict:
         return {
@@ -300,3 +310,61 @@ class HSA(InvestmentAccount):
     def state_taxable_income(self, opening_balance: float) -> float:
         """CA-taxable internal income. Federal sees none of this."""
         return self.distributions(opening_balance)
+
+
+@dataclass
+class CashOnHand(EquityType):
+    """The household cash pool: checking and savings rolled into one balance.
+
+    This is the account scenario events settle against — sale proceeds land
+    here, tax bills and purchases draw it down. It earns **nothing by
+    construction**: ``growth_rate`` must be 0.0 (construction raises otherwise),
+    ``market_value`` is the balance, and the balance only moves when a scheduled
+    flow moves it. Anything actually earning a yield belongs in :class:`Cash`
+    (where the interest is taxable income every year) or
+    :class:`TaxableBrokerage` — not here, where a yield would be invisible to
+    the tax model.
+
+    A plan that overdraws the pool is a wrong answer, not a warning, so
+    projecting past a negative balance raises and names the year.
+    """
+
+    scheduled_flows: dict[int, float] = field(default_factory=dict)
+    """Year → amount *into* the account, in today's dollars. Positive is a
+    deposit (which absorbs household cash, so ``cash_flow`` books the negative);
+    negative is a withdrawal the household gets to spend. A flow scheduled for
+    period 0 does not book — period 0 is a snapshot, not a year of activity."""
+
+    KIND: ClassVar[str] = "cash"
+    LIQUIDITY: ClassVar[str] = "liquid"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.growth_rate != 0.0:
+            raise ValueError(
+                f"{self.name}: CashOnHand cannot grow — growth_rate must be 0.0, "
+                f"got {self.growth_rate}. A yield-bearing balance belongs in "
+                "Cash or TaxableBrokerage."
+            )
+
+    def _init_state(self) -> dict:
+        return {"balance": float(self.market_value)}
+
+    def _step(self, period: int, year: int, state: dict) -> LedgerRow:
+        if not self.is_held(year):
+            return LedgerRow(held=False)
+
+        if period == 0:
+            # Today's snapshot: balance sheet only, no flows yet.
+            return LedgerRow(asset_value=state["balance"])
+
+        flow = self.scheduled_flows.get(year, 0.0)
+        state["balance"] += flow
+        if state["balance"] < 0.0:
+            raise ValueError(
+                f"{self.name}: overdrawn in {year} — balance "
+                f"{state['balance']:,.2f} after a scheduled flow of {flow:,.2f}"
+            )
+
+        # A 0% yield means there is nothing to tax: no interest, no gain.
+        return LedgerRow(asset_value=state["balance"], cash_flow=-flow)

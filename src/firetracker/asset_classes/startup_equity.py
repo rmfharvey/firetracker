@@ -151,6 +151,7 @@ class StartupEquity(EquityType):
     only four years and drops from a 100% to a 75% exclusion — set this to pin it."""
 
     KIND: ClassVar[str] = "startup_equity"
+    LIQUIDITY: ClassVar[str] = "illiquid"
 
     def __post_init__(self) -> None:
         super().__post_init__()  # resolves start_year from as_of

@@ -10,12 +10,21 @@ Layout::
         ...
       move_to_condo/      <- a model of one future, not a date
         ...
+      sell_sanmateo_2028/ <- a scenario PLAN: only a scenario.json, no positions
+        scenario.json     <- {"base": "latest" | "<sibling dir>", "events": [...]}
 
 **A directory named as an ISO date is a vintage of reality.** Take a new one by
 copying the last and updating the numbers; the old one stays as the record of
 what was true then. ``Scenario.reality()`` picks the newest of them, so nothing
 needs re-pointing when a new snapshot is taken. Directories not named as dates
 are alternative futures, and are loaded by name.
+
+A non-date directory holding **only a ``scenario.json``** is a *scenario plan*:
+a thin overlay naming a base vintage (``"latest"``, or a sibling directory by
+name) and a list of :mod:`firetracker.events` entries applied to it at load
+time. It stores no positions of its own, so taking a new reality vintage
+automatically flows into every ``"latest"``-based plan. ``_``-prefixed keys are
+comments, and unknown keys raise, exactly as in position snapshots.
 
 Within a directory, one JSON file describes one position. The ``as_of`` inside
 the file is what dates a snapshot — not the filename, not the directory — so a
@@ -30,14 +39,18 @@ describing the same asset must agree on it.
 from __future__ import annotations
 
 import datetime as _dt
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .asset_classes import EquityType
+from .events import Event, apply_events
 from .portfolio import Portfolio
 
 
 TRACKING_ROOT = Path("equity_tracking")
+
+SCENARIO_FILE = "scenario.json"
 
 
 def _as_date(value: str | _dt.date | None) -> _dt.date | None:
@@ -147,12 +160,72 @@ class Scenario(Portfolio):
         directory: str | Path,
         as_of: str | _dt.date | None = None,
     ) -> "Scenario":
+        """Load ``directory`` — a snapshot of positions, or, when it holds a
+        ``scenario.json``, a scenario plan overlaid on a base vintage."""
         directory = Path(directory)
+        if (directory / SCENARIO_FILE).is_file():
+            return cls._load_plan(directory, as_of=_as_date(as_of))
         return cls(
             name=directory.name,
             positions=load_positions(directory, as_of=as_of),
             path=directory,
             as_of=_as_date(as_of),
+        )
+
+    @classmethod
+    def _load_plan(cls, directory: Path, as_of: _dt.date | None) -> "Scenario":
+        """A scenario plan: base positions from a sibling vintage, events on top.
+
+        The loaded scenario keeps all three layers — ``base_positions`` as the
+        vintage gave them, ``events`` exactly as authored (disabled ones
+        included), and ``positions`` as the applied result — so the events can
+        be edited and re-applied (``reapply``) without touching disk.
+        """
+        plan = directory / SCENARIO_FILE
+        strays = [p for p in directory.rglob("*.json") if p != plan]
+        if strays:
+            raise ValueError(
+                f"{directory} holds {SCENARIO_FILE} alongside "
+                f"{sorted(p.name for p in strays)} — a directory is either a "
+                "scenario plan (scenario.json only) or a snapshot of position "
+                "files, not both"
+            )
+
+        data = json.loads(plan.read_text())
+        payload = {k: v for k, v in data.items() if not k.startswith("_")}
+        unknown = set(payload) - {"base", "events"}
+        if unknown:
+            raise ValueError(
+                f"{plan}: unknown key(s) {sorted(unknown)}; "
+                "valid keys are ['base', 'events']"
+            )
+        missing = {"base", "events"} - set(payload)
+        if missing:
+            raise ValueError(f"{plan} is missing required key(s) {sorted(missing)}")
+        if not isinstance(payload["events"], list):
+            raise ValueError(f'{plan}: "events" must be a list of event objects')
+
+        base = payload["base"]
+        if base == "latest":
+            base_dir = latest_vintage(directory.parent, as_of=as_of)
+        else:
+            base_dir = directory.parent / base
+            if not base_dir.is_dir():
+                raise FileNotFoundError(
+                    f"scenario {directory.name!r} builds on base {base!r}, but "
+                    f"{base_dir} does not exist; use \"latest\" or one of the "
+                    f"sibling directories: {list_scenarios(directory.parent)}"
+                )
+
+        events = [Event.from_dict(entry) for entry in payload["events"]]
+        base_positions = load_positions(base_dir, as_of=as_of)
+        return cls(
+            name=directory.name,
+            positions=apply_events(base_positions, events),
+            events=events,
+            base_positions=base_positions,
+            path=directory,
+            as_of=as_of,
         )
 
     @classmethod
@@ -173,7 +246,18 @@ class Scenario(Portfolio):
         without ``overwrite=True``. A snapshot records what was true on a date;
         a projection that quietly rewrote one would destroy the only copy of the
         thing the projection was checked against.
+
+        A scenario *plan* refuses to save at all: its positions are the base
+        vintage with the events already applied, so writing them out would bake
+        the overlay into something that looks like a vintage of reality.
         """
+        if self.events:
+            raise NotImplementedError(
+                f"{self.name!r} is a scenario plan — it is authored as a "
+                f"{SCENARIO_FILE} overlay on a base vintage, not saved as "
+                "position snapshots; writing the applied positions out would "
+                "bake the events into a fake vintage"
+            )
         target = Path(directory)
         paths = [target / f"{_slug(p.name)}.json" for p in self.positions]
 

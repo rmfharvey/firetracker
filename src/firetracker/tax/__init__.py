@@ -9,8 +9,12 @@ rules live here, and they operate on a set of positions rather than on one.
 First tenant: :mod:`firetracker.tax.qsbs`. The per-issuer QSBS cap is per
 *taxpayer*, so two grants in the same company share one cap and no single
 position can enforce it.
+
+Second: :mod:`firetracker.tax.capital_gains`, the flat-rate price of a sale
+that scenario events use until the brackets/MAGI engine exists.
 """
 
+from .capital_gains import sale_tax
 from .qsbs import (
     STATUTORY_CAP_2026,
     QsbsDisposal,
@@ -24,5 +28,6 @@ __all__ = [
     "apply_issuer_caps",
     "cap_projection",
     "issuer_summary",
+    "sale_tax",
     "STATUTORY_CAP_2026",
 ]

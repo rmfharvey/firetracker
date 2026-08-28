@@ -1,0 +1,14 @@
+{
+  "type": "HSA",
+  "name": "HSA",
+  "as_of": "2026-08-08",
+  "notes": "$79,739.55 on 2026-08-08, of which Ross says ALL BUT $2,000 is in index funds - hence cash_sleeve 2000. Reconciles with docs/initial_info.md ($76,758.32) plus growth. distribution_yield 0.015 is a guess at the funds' dividend yield and exists ONLY for California: CA does not recognize HSAs, so the account's internal dividends and interest are CA-taxable every year and need reporting on the CA return. Not modeled: contributions (2026 family limit $8,750 + $1,000 at 55+, and HDHP eligibility ends when Ross stops working or goes on Medicare), and the reimbursable-receipt balance - the shoebox strategy only pays off if the receipts are reimbursed before the SECOND death, since a non-spouse beneficiary takes the whole balance as ordinary income in one year.",
+
+  "market_value": 79739.55,
+  "growth_rate": 0.06,
+  "cash_sleeve": 2000.0,
+  "distribution_yield": 0.015,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0,
+  "qualified_medical_withdrawals": true
+}

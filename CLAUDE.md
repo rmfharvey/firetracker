@@ -76,11 +76,16 @@ src/firetracker/asset_classes/   # all position classes live here
   home.py    Home                            + home.md
   startup_equity.py  StartupEquity           + startup_equity.md
   accounts.py  InvestmentAccount base + Cash, TaxableBrokerage,
-               TraditionalAccount, RothAccount, HSA
-               + cash.md, taxable_brokerage.md, retirement_accounts.md, hsa.md
+               TraditionalAccount, RothAccount, HSA, CashOnHand
+               + cash.md, taxable_brokerage.md, retirement_accounts.md, hsa.md,
+                 cash_on_hand.md
+  flows.py   OneTimeFlow — single-year cash lines   + flows.md
   README.md  index of the asset-class notes, the four tax buckets, MAGI, legacy
+src/firetracker/events.py        # scenario events: SellPosition, SellAndReinvest,
+                                 #   AcquirePosition, ChangeLiquidity
 src/firetracker/tax/             # rules that span positions
   qsbs.py    the per-issuer §1202 cap: apply_issuer_caps, cap_projection
+  capital_gains.py  sale_tax — flat-rate first cut, ahead of the brackets engine
 src/firetracker/portfolio.py     # Portfolio: all positions summed over time
 src/firetracker/tracking.py      # Scenario(Portfolio): loads a snapshot directory
 src/firetracker/ui/
@@ -88,9 +93,11 @@ src/firetracker/ui/
   portfolio_inspector.py  PortfolioInspector — the whole balance sheet
 equity_tracking/
   2026-08-08/                    # a dated vintage of reality, one JSON per position
+  <scenario>/scenario.json       # a scenario plan: {"base": "latest"|dir, "events": [...]}
   <not-a-date>/                  # alternative models / futures
 test_scripts/                    # hand-run launchers, edited by commenting lines out
 tests/                           # pytest, asserts on polars frames
+.claude/skills/scenario-planning/  # turning a what-if request into a scenario.json
 ```
 
 Run: `uv sync --extra dev && uv run pytest`
@@ -179,7 +186,7 @@ Every position initializes from JSON. One file = one position as of one date.
   These files are hand-edited, and a typo that becomes a default is a wrong
   answer with no symptom. Keys starting with `_` are comments.
 - `notes` on every position records where the numbers came from and what is a
-  guess. Enforced by a test for `equity_tracking/reality/`.
+  guess. Enforced by a test for the dated vintages under `equity_tracking/`.
 - **`market_value` is today's value, `cost_basis` is what was paid.** The field was
   called `initial_value` and that read as "purchase price" to everyone including
   Ross, so it was renamed (the projection method `market_value(period)` became
@@ -198,7 +205,7 @@ with Ross before committing).
 Done: `EquityType`, `AmortizingLoan`/`Mortgage`, `Home` (levered, Prop-13
 property tax, rentals, sale with §121 exclusion), `StartupEquity` (waterfall +
 OBBBA QSBS tiers), the account family in `accounts.py` (all four tax buckets),
-JSON snapshots + `Scenario`, `tax/qsbs.py`. **149 tests green.**
+JSON snapshots + `Scenario`, `tax/qsbs.py`. **282 tests green.**
 
 All four tax buckets now exist, so the ledger can express a first-cut ACA MAGI:
 `taxable_income + realized_gain − above_the_line_deduction`. `LedgerRow` gained
@@ -213,7 +220,7 @@ entries that *lower* MAGI, since ACA MAGI starts from AGI.
 per exclusion: CA conforms to §121, not to §1202, so a QSBS position's CA-taxable
 gain is `realized_gain + excluded_gain`.
 
-`equity_tracking/reality/` — 10 positions, **household equity \$1,740,525 today**
+The dated vintages under `equity_tracking/` — 10 positions, **household equity \$1,740,525 today**
 (\$1,434,285 excluding the startup): real estate \$882,831, startup \$306,240,
 tax-deferred \$219,313, tax-free \$198,446, HSA \$79,740, cash \$53,956.
 
@@ -267,7 +274,7 @@ the code — they double as the design brief for each). Known gap called out in
 `home.md`: depreciation and §1250 recapture are not modeled, so rental scenarios
 are not yet trustworthy.
 
-`equity_tracking/reality/` now also holds six accounts read off the portals on
+The 2026-08-08 vintage also holds six accounts read off the portals on
 2026-08-08: Tesla 401(k) **split traditional/Roth on the spec's 60/40 guess — the
 portal shows only the $365,520.93 plan total, and this split is the single most
 valuable number still missing**; Roth IRA $52,237.63; joint savings $27,619.32 and
@@ -276,6 +283,26 @@ if it holds funds rather than a money market it should become `TaxableBrokerage`
 HSA $79,739.55 with a $2,000 `cash_sleeve`. **No contributions are modeled on any
 of them** — Ross's salary and deferral rate are still unknown, so these balances
 only grow. There is no taxable brokerage account among them; worth confirming.
+
+Branch `ScenarioPlanning` added the events overlay system (`events.py`):
+`SellPosition`, `SellAndReinvest`, `AcquirePosition`, `ChangeLiquidity`, applied
+pure over a base vintage via `equity_tracking/<name>/scenario.json`
+(`{"base": "latest"|dir, "events": [...]}` — scenario dirs hold *only* that
+file; `Scenario.save` refuses on a plan). Sale bookkeeping nets the household
+to zero in the sale year: sold position `+P`, destination `−(P − T)`, a
+`OneTimeFlow` (`asset_classes/flows.py`) books the tax `−T`. Tax is the
+flat-rate `sale_tax` in `tax/capital_gains.py` (fed LTCG + NIIT + CA, with
+`ca_taxes_excluded_gain` for §1202 non-conformity) — a placeholder until the
+brackets/MAGI engine exists. `CashOnHand` is the household cash pool proceeds
+settle against: zero growth by construction, `scheduled_flows`, raises on
+overdraft. The 2026-08-09 vintage merged joint savings + checking into one
+"Cash on hand" position (\$53,955.63). Positions also carry per-year liquidity
+(liquid/semiliquid/illiquid) with a `liquidity_changes` schedule, a ledger
+`liquidity` column and a `by_liquidity` pivot; `PortfolioInspector` gained
+hoverable event markers, an event editor panel, and a by-liquidity view.
+Worked example: `equity_tracking/sell_sanmateo_2028/`. Authoring a scenario
+from a natural-language what-if: the `scenario-planning` skill
+(`.claude/skills/scenario-planning/`).
 
 Next: household composition over the positions — the ACA-MAGI budget (the
 constraint the whole drawdown is solved against), withdrawal ordering, brackets,

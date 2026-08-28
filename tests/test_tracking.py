@@ -1,4 +1,5 @@
-"""Scenario directories: newest snapshot wins, `as_of` rewinds, 2026-08-08/ is real."""
+"""Scenario directories: newest snapshot wins, `as_of` rewinds, the dated
+vintages under equity_tracking/ are real (2026-08-09 is the newest)."""
 
 import copy
 import json
@@ -120,7 +121,7 @@ def test_list_scenarios_puts_reality_first(tmp_path):
     assert list_scenarios(tmp_path) == ["2026-08-08", "buy_house", "move_to_condo"]
 
 
-# ---- the checked-in 2026-08-08/ directory -------------------------------------
+# ---- the checked-in vintage directories ------------------------------------
 
 
 def test_reality_holds_every_position_we_know_about():
@@ -132,13 +133,43 @@ def test_reality_holds_every_position_we_know_about():
         "Tesla 401(k) traditional",
         "Tesla 401(k) Roth",
         "Roth IRA",
-        "Joint savings",
-        "Joint checking",
+        "Cash on hand",
         "HSA",
-        "Emily 401(k)",
+        "Emily Fidelity 401(k) traditional",
+        "Emily Fidelity 401(k) Roth",
+        "Emily TIAA 401(k) traditional",
+        "Emily TIAA 401(k) Roth",
+        "Emily Summitry 401(k) traditional",
+        "Emily Summitry 401(k) Roth",
         "Emily Roth IRA",
+        "Emily HSA",
         "Summitry investment",
     }
+
+
+def test_reality_is_now_the_2026_08_09_vintage():
+    """The 2026-08-09 vintage merged the two bank accounts into one CashOnHand
+    pool; the 2026-08-08 directory keeps them separate, as the record of what
+    was true then."""
+    from firetracker.tracking import latest_vintage
+
+    assert latest_vintage(TRACKING).name == "2026-08-09"
+
+    old = Scenario.load(TRACKING / "2026-08-08")
+    assert {"Joint savings", "Joint checking"} <= {p.name for p in old}
+
+
+def test_the_cash_pool_is_the_sum_of_what_it_replaced():
+    """$27,619.32 savings + $26,336.31 checking, read off the portals on
+    2026-08-08, merged into one pool on 2026-08-09."""
+    scenario = Scenario.load(TRACKING / "2026-08-09")
+    cash = [p for p in scenario if p.KIND == "cash"]
+
+    assert [p.name for p in cash] == ["Cash on hand"]
+    today = scenario.project(1).filter(pl.col("period") == 0)
+    assert today.filter(pl.col("kind") == "cash")["equity"].sum() == pytest.approx(
+        53_955.63
+    )
 
 
 def test_account_balances_match_the_statements():
@@ -154,8 +185,7 @@ def test_account_balances_match_the_statements():
         pytest.approx(365_520.93)
     )
     assert balance["Roth IRA"] == pytest.approx(52_237.63)
-    assert balance["Joint savings"] == pytest.approx(27_619.32)
-    assert balance["Joint checking"] == pytest.approx(26_336.31)
+    assert balance["Cash on hand"] == pytest.approx(53_955.63), "savings + checking"
     assert balance["HSA"] == pytest.approx(79_739.55)
     assert reality["HSA"].cash_sleeve == 2_000.0, "all but $2k is invested"
 
@@ -166,23 +196,41 @@ def test_account_balances_match_the_statements():
     assert startup == pytest.approx(306_240.0)
 
 
-def test_placeholder_positions_say_so():
-    """Four positions came off Ross's memory on 2026-08-09, not off a statement:
-    Emily's three accounts and the Summitry stake. Round numbers in a plan look
-    exactly like precise ones once they are in a chart, so the file has to admit
-    which it is."""
+def test_positions_taken_from_memory_say_so():
+    """Emily's accounts and the Summitry stake came off Ross's memory, not off a
+    statement. Round numbers in a plan look exactly like precise ones once they
+    are in a chart, so the file has to admit which it is."""
     reality = Scenario.reality(TRACKING)
-    from_memory = [
-        "Emily 401(k)",
-        "Emily Roth IRA",
-        "Summitry investment",
-    ]
+    from_memory = [p for p in reality if p.name.startswith("Emily")]
+    from_memory.append(reality["Summitry investment"])
 
-    for name in from_memory:
-        assert "PLACEHOLDER" in reality[name].notes.upper(), name
+    for position in from_memory:
+        notes = position.notes.upper()
+        assert "FROM MEMORY" in notes or "PLACEHOLDER" in notes, position.name
 
-    assert reality["Emily 401(k)"].market_value == pytest.approx(500_000.0)
-    assert reality["Emily Roth IRA"].market_value == pytest.approx(100_000.0)
+    assert reality["Emily Roth IRA"].market_value == pytest.approx(124_000.0)
+    assert reality["Emily HSA"].market_value == pytest.approx(11_000.0)
+
+
+def test_emily_401k_plans_are_split_60_40_on_a_guess():
+    """Three separate plans, each split traditional/Roth on the same 60/40 ratio
+    Ross gave for his own Tesla plan. The plan TOTALS are what he is confident
+    in; the split is not, and it is the split that decides how much of each
+    withdrawal is ordinary income and ACA MAGI. Each file has to say so."""
+    reality = Scenario.reality(TRACKING)
+    plans = {"Fidelity": 192_000.0, "TIAA": 130_000.0, "Summitry": 274_000.0}
+
+    for plan, total in plans.items():
+        traditional = reality[f"Emily {plan} 401(k) traditional"]
+        roth = reality[f"Emily {plan} 401(k) Roth"]
+
+        assert traditional.KIND == "tax_deferred"
+        assert roth.KIND == "tax_free"
+        assert traditional.market_value == pytest.approx(0.60 * total)
+        assert roth.market_value == pytest.approx(0.40 * total)
+        assert traditional.market_value + roth.market_value == pytest.approx(total)
+        for position in (traditional, roth):
+            assert "SPLIT IS A GUESS" in position.notes.upper(), position.name
 
 
 def test_summitry_is_held_at_a_loss_and_taxed_as_an_ordinary_investment():

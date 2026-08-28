@@ -224,8 +224,8 @@ def test_cap_projection_corrects_the_ledger_and_leaves_everything_else_alone():
     sale = df.filter(pl.col("year") == 2036, pl.col("kind") == "startup_equity")
 
     assert df.columns == [
-        "name", "kind", "period", "year", "asset_value", "liability", "equity",
-        "cash_flow", "taxable_income", "deductible_expense",
+        "name", "kind", "liquidity", "period", "year", "asset_value", "liability",
+        "equity", "cash_flow", "taxable_income", "deductible_expense",
         "above_the_line_deduction", "realized_gain", "excluded_gain", "held",
     ]
     assert sale["excluded_gain"].sum() == pytest.approx(15_000_000.0)

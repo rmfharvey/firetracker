@@ -14,15 +14,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 pytest.importorskip("pyqtgraph")
 
+from types import SimpleNamespace  # noqa: E402
+
 from firetracker.asset_classes import Cash, Home, Mortgage  # noqa: E402
 from firetracker.asset_classes.base import EquityType  # noqa: E402
+from firetracker.events import SellAndReinvest, apply_events  # noqa: E402
 from firetracker.portfolio import Portfolio  # noqa: E402
 from firetracker.tracking import Scenario  # noqa: E402
 from firetracker.ui.inspector import (  # noqa: E402
     DollarAxis,
+    EventMarkers,
     InspectorWindow,
     ensure_app,
     load_target,
+    money_plot,
 )
 
 REPO = Path(__file__).resolve().parents[1]
@@ -260,6 +265,156 @@ def test_the_portfolio_window_writes_nothing(app):
     inspector._set_all(True)
 
     assert {p: p.read_bytes() for p in directory.glob("*.json")} == before
+
+
+# ---- scenario events in the portfolio window --------------------------------
+
+
+@pytest.fixture
+def sell_event():
+    return SellAndReinvest(
+        name="Sell the house",
+        year=2030,
+        source="test house",
+        target={
+            "type": "TaxableBrokerage",
+            "name": "index fund",
+            "growth_rate": 0.05,
+        },
+    )
+
+
+@pytest.fixture
+def scenario_book(house, savings, sell_event):
+    """A scenario portfolio the way Scenario._load_plan builds one: base
+    positions kept, events kept, positions = the applied result."""
+    base = [house, savings]
+    return Portfolio(
+        name="plan",
+        positions=apply_events(base, [sell_event]),
+        events=[sell_event],
+        base_positions=base,
+    )
+
+
+def test_events_panel_only_for_scenario_portfolios(app, house, savings, scenario_book):
+    plain = Portfolio(positions=[house, savings]).ui
+    assert plain._event_boxes == []
+    assert plain._markers.years() == []
+
+    inspector = scenario_book.ui
+    assert len(inspector._event_boxes) == 1
+    assert inspector._event_boxes[0].isChecked()
+    assert "Sell test house in 2030" in inspector._event_boxes[0].toolTip()
+    assert "index fund" in inspector._boxes, "the derived position is listed"
+    assert inspector._markers.years() == [2030]
+
+
+def test_unticking_an_event_reapplies_without_it(app, scenario_book):
+    inspector = scenario_book.ui
+    inspector._event_boxes[0].setChecked(False)
+
+    assert "index fund" not in inspector._boxes
+    assert "test house" in inspector._boxes
+    assert "index fund" not in [p.name for p in inspector.active_portfolio()]
+    assert inspector._markers.years() == [], "a disabled event loses its marker"
+
+    inspector._event_boxes[0].setChecked(True)
+    assert "index fund" in inspector._boxes
+    assert inspector._markers.years() == [2030]
+
+
+def test_editing_the_event_year_moves_marker_and_disposal(app, scenario_book):
+    inspector = scenario_book.ui
+    editor = inspector._open_event_editor(0)
+    editor._fields.set(inspector._event_values[0], "year", 2032)
+
+    assert inspector._markers.years() == [2032]
+    sold = next(p for p in inspector._applied if p.name == "test house")
+    assert sold.disposed_year == 2032
+    fund = next(p for p in inspector._applied if p.name == "index fund")
+    assert fund.acquired_year == 2032
+
+
+def test_position_ticks_survive_an_event_reapply(app, scenario_book):
+    inspector = scenario_book.ui
+    inspector._boxes["savings"].setChecked(False)
+
+    editor = inspector._open_event_editor(0)
+    editor._fields.set(inspector._event_values[0], "year", 2031)
+
+    assert not inspector._boxes["savings"].isChecked(), "tick state carries by name"
+    assert inspector._boxes["index fund"].isChecked(), "derived names default ticked"
+    assert "savings" not in [p.name for p in inspector.active_portfolio()]
+
+
+def test_event_edits_never_touch_the_loaded_objects(app, scenario_book, sell_event):
+    """Same copy-on-edit rule as the asset inspector: the working dicts change,
+    the events handed in do not."""
+    inspector = scenario_book.ui
+    editor = inspector._open_event_editor(0)
+    editor._fields.set(inspector._event_values[0], "year", 2033)
+
+    assert sell_event.year == 2030
+    assert scenario_book.events[0].year == 2030
+    assert [p.name for p in scenario_book] != [], "applied list on the portfolio kept"
+
+
+def test_two_events_in_one_year_share_one_marker(app):
+    markers = EventMarkers(money_plot())
+    markers.set_events(
+        [
+            SimpleNamespace(enabled=True, year=2030, display_description="sell A"),
+            SimpleNamespace(enabled=True, year=2030, display_description="sell B"),
+            SimpleNamespace(enabled=False, year=2031, display_description="never"),
+        ]
+    )
+
+    assert markers.years() == [2030]
+    assert markers._descriptions[2030] == "sell A\nsell B"
+    assert len(markers._lines) == 1
+
+    markers.set_events([])
+    assert markers.years() == []
+    assert markers._lines == []
+
+
+def test_the_scenario_plan_on_disk_opens_with_events(app):
+    inspector = Scenario.load(REPO / "equity_tracking" / "sell_sanmateo_2028").ui
+    assert len(inspector._event_boxes) == 1
+    assert inspector._markers.years() == [2028]
+    assert "S&P 500 index fund" in inspector._boxes
+    assert "color:#c05" not in inspector.status.text()
+
+
+# ---- by-liquidity view -------------------------------------------------------
+
+
+def test_by_liquidity_view_groups_by_reachability(app, house, savings):
+    inspector = Portfolio(positions=[house, savings]).ui
+    inspector.mode.setCurrentText("By liquidity")
+
+    assert set(inspector._curves) == {"illiquid", "liquid"}
+
+    series = inspector._series_for(inspector.active_portfolio(), 10)
+    years, values = series["liquid"]
+    assert years[0] == 2026
+    assert values[0] == pytest.approx(100_000), "the cash account is the liquid line"
+    _, illiquid = series["illiquid"]
+    assert illiquid[0] == pytest.approx(400_000), "house equity net of the mortgage"
+
+
+# ---- the no-persistence guarantee, at the source level -----------------------
+
+
+def test_nothing_under_ui_can_write_a_snapshot():
+    """Scans every file under ui/ rather than naming them, so a new module is
+    covered the day it is added."""
+    ui_dir = REPO / "src" / "firetracker" / "ui"
+    offenders = [
+        path.name for path in ui_dir.rglob("*.py") if "to_json(" in path.read_text()
+    ]
+    assert offenders == []
 
 
 # ---- axis lines ------------------------------------------------------------

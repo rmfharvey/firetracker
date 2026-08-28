@@ -90,6 +90,7 @@ class Home(EquityType):
     applied when ``is_primary_residence``."""
 
     KIND: ClassVar[str] = "real_estate"
+    LIQUIDITY: ClassVar[str] = "illiquid"
 
     def __post_init__(self) -> None:
         super().__post_init__()  # resolves start_year from as_of

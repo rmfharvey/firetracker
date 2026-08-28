@@ -1,0 +1,13 @@
+{
+  "type": "TraditionalAccount",
+  "name": "Emily TIAA 401(k) traditional",
+  "as_of": "2026-08-08",
+  "notes": "TIAA 401(k), plan total $130000 as of 2026-08-27. This file is the 60% traditional slice; the Roth slice is emily_401k_tiaa_roth.json.\n\nRoss gave the balance on 2026-08-27, from memory/statement, not read off the portal in this session - confirm against the plan statement and add the account number, the way the Tesla files are documented.\n\nSPLIT IS A GUESS: Ross gave 60% traditional / 40% Roth on 2026-08-27, the same ratio applied to his own Tesla plan. The plan total is the number he is confident in; the sub-account split is not. It matters more than almost any other number here - traditional dollars are 100% ordinary income AND 100% ACA MAGI on the way out, Roth dollars are neither, so the split moves the subsidy-cliff answer.\n\nNo contributions modeled: Emily earns ~$325k total comp (docs/initial_info.md), so she is very likely deferring the full employee limit plus a match on the ACTIVE plan; leaving annual_contribution at zero understates that account materially. growth_rate 0.05 real is an assumption, not a holding-level number.",
+
+  "market_value": 78000.0,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "employer_match": 0.0,
+  "annual_withdrawal": 0.0,
+  "contributions_pre_tax": true
+}

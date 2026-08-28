@@ -249,12 +249,10 @@ def test_saving_never_clobbers_an_existing_snapshot(tmp_path):
 
 def test_the_real_snapshot_directory_is_never_written_to():
     """Belt and braces: projecting the checked-in vintage leaves it alone."""
-    from pathlib import Path
-
-    directory = Path(TRACKING) / "2026-08-08"
+    reality = Scenario.reality(TRACKING)
+    directory = reality.path
     before = {p: p.read_bytes() for p in directory.glob("*.json")}
 
-    reality = Scenario.reality(TRACKING)
     reality.totals(50)
     reality.by_kind(50)
     reality.without("HSA").summary(50)

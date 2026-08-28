@@ -44,6 +44,7 @@ class AmortizingLoan(EquityType):
     """Year the remaining balance is retired in a lump sum."""
 
     KIND: ClassVar[str] = "debt"
+    LIQUIDITY: ClassVar[str] = "illiquid"
 
     # ---- amortization -----------------------------------------------------
 

@@ -51,11 +51,18 @@ def today_year() -> int:
 REGISTRY: dict[str, type["EquityType"]] = {}
 
 
+# How quickly a position can be turned into spendable cash. "liquid" is days
+# (bank and brokerage accounts), "semiliquid" is reachable but gated (retirement
+# accounts before 59½), "illiquid" is months-to-never (houses, private stock).
+LIQUIDITY_LEVELS = ("liquid", "semiliquid", "illiquid")
+
+
 # Column order and dtypes of every projection DataFrame. Positions are designed
 # to be vertically concat-ed and grouped by `year`, so this schema is fixed.
 LEDGER_SCHEMA: dict[str, pl.DataType] = {
     "name": pl.String,
     "kind": pl.String,
+    "liquidity": pl.String,
     "period": pl.Int32,
     "year": pl.Int32,
     "asset_value": pl.Float64,
@@ -113,10 +120,12 @@ class LedgerRow:
     held: bool = True
     """False before acquisition and from the year of disposal onward."""
 
-    def as_record(self, *, name: str, kind: str, period: int, year: int) -> dict:
+    def as_record(
+        self, *, name: str, kind: str, liquidity: str, period: int, year: int
+    ) -> dict:
         rec = asdict(self)
         rec["equity"] = self.asset_value - self.liability
-        rec.update(name=name, kind=kind, period=period, year=year)
+        rec.update(name=name, kind=kind, liquidity=liquidity, period=period, year=year)
         return {col: rec[col] for col in LEDGER_SCHEMA}
 
 
@@ -161,10 +170,19 @@ class EquityType(ABC):
     disposal_cost_pct: float = 0.0
     """Transaction cost on sale, as a fraction of gross value (realtor fees, etc.)."""
 
+    liquidity: str | None = None
+    """One of ``LIQUIDITY_LEVELS``, overriding the class default. None means use
+    ``LIQUIDITY`` — e.g. a ``TaxableBrokerage`` is liquid unless told otherwise."""
+
+    liquidity_changes: dict[int, str] = field(default_factory=dict)
+    """Year → new liquidity status, applied from that year onward — e.g. a startup
+    exit makes the stock liquid in the exit year. Later years override earlier."""
+
     inflation_rate: float = 0.025
     """Only used to deflate genuinely nominal contract amounts back into real dollars."""
 
     KIND: ClassVar[str] = "equity"
+    LIQUIDITY: ClassVar[str] = "liquid"
 
     # Not annotated, so dataclass leaves it alone: it is a cache, not a
     # parameter, and must never reach ``to_dict``.
@@ -178,6 +196,12 @@ class EquityType(ABC):
         # A snapshot dated 2026-08-08 describes 2026, so that is period 0.
         if self.as_of is not None:
             self.start_year = self.as_of.year
+
+        for level in (self.liquidity, *self.liquidity_changes.values()):
+            if level is not None and level not in LIQUIDITY_LEVELS:
+                raise ValueError(
+                    f"liquidity {level!r} is not one of {LIQUIDITY_LEVELS}"
+                )
 
     # ---- overridable hooks ------------------------------------------------
 
@@ -220,6 +244,14 @@ class EquityType(ABC):
         """Real value after ``period`` years of compounding, ignoring cash flows."""
         return self.market_value * (1.0 + self.growth_rate) ** period
 
+    def liquidity_at(self, year: int) -> str:
+        """Liquidity status in a given year, after any scheduled changes."""
+        status = self.liquidity or self.LIQUIDITY
+        for change_year in sorted(self.liquidity_changes):
+            if change_year <= year:
+                status = self.liquidity_changes[change_year]
+        return status
+
     def to_real(self, nominal_amount: float, period: int) -> float:
         """Convert a nominal dollar amount ``period`` years out into today's dollars."""
         return nominal_amount / (1.0 + self.inflation_rate) ** period
@@ -237,7 +269,13 @@ class EquityType(ABC):
             year = self.start_year + period
             row = self._step(period, year, state)
             records.append(
-                row.as_record(name=self.name, kind=self.KIND, period=period, year=year)
+                row.as_record(
+                    name=self.name,
+                    kind=self.KIND,
+                    liquidity=self.liquidity_at(year),
+                    period=period,
+                    year=year,
+                )
             )
         return pl.DataFrame(records, schema=LEDGER_SCHEMA)
 
@@ -298,11 +336,7 @@ class EquityType(ABC):
         hand, and a typo that silently becomes a default is a wrong answer with
         no symptom. Keys starting with ``_`` are treated as comments and skipped.
         """
-        if not isinstance(data, dict):
-            raise TypeError(f"expected a JSON object, got {type(data).__name__}")
-
-        payload = {k: v for k, v in data.items() if not k.startswith("_")}
-        type_name = payload.pop("type", None)
+        type_name, payload = split_type_key(data)
 
         target = cls
         if type_name is not None:
@@ -315,17 +349,7 @@ class EquityType(ABC):
         elif target is EquityType:
             raise ValueError("snapshot is missing a \"type\" key")
 
-        known_fields = {f.name for f in fields(target)}
-        unknown = set(payload) - known_fields
-        if unknown:
-            raise ValueError(
-                f"{target.__name__}: unknown parameter(s) {sorted(unknown)}; "
-                f"valid parameters are {sorted(known_fields)}"
-            )
-
-        hints = _resolved_hints(target)
-        kwargs = {k: _coerce(v, hints.get(k)) for k, v in payload.items()}
-        return target(**kwargs)
+        return target(**strict_kwargs(target, payload))
 
     @classmethod
     def from_json(cls, path: str | Path) -> "EquityType":
@@ -367,6 +391,42 @@ class EquityType(ABC):
 REGISTRY["EquityType"] = EquityType
 
 
+# ---- strict JSON loading, shared with the scenario events ------------------
+#
+# ``EquityType.from_dict`` and ``events.Event.from_dict`` load the same kind of
+# hand-edited JSON, so they share the same front door: comment keys stripped,
+# ``"type"`` pulled out, unknown keys rejected loudly, scalars coerced into the
+# annotated field types. Only the registry lookup differs, and that stays with
+# each class.
+
+
+def split_type_key(data: dict) -> tuple[str | None, dict]:
+    """Strip ``_``-prefixed comment keys and pull out the ``"type"`` name."""
+    if not isinstance(data, dict):
+        raise TypeError(f"expected a JSON object, got {type(data).__name__}")
+    payload = {k: v for k, v in data.items() if not k.startswith("_")}
+    return payload.pop("type", None), payload
+
+
+def strict_kwargs(cls: type, payload: dict) -> dict:
+    """Constructor kwargs for a dataclass, refusing anything it does not declare.
+
+    A typo that silently became a default would be a wrong answer with no
+    symptom, so unknown keys raise and the message lists what would have been
+    valid. Values are coerced per the field annotations (dates, int-keyed
+    dicts, nested positions) by :func:`_coerce`.
+    """
+    known_fields = {f.name for f in fields(cls)}
+    unknown = set(payload) - known_fields
+    if unknown:
+        raise ValueError(
+            f"{cls.__name__}: unknown parameter(s) {sorted(unknown)}; "
+            f"valid parameters are {sorted(known_fields)}"
+        )
+    hints = _resolved_hints(cls)
+    return {k: _coerce(v, hints.get(k)) for k, v in payload.items()}
+
+
 # ---- JSON -> python coercion ----------------------------------------------
 
 
@@ -398,6 +458,16 @@ def _coerce(value: Any, annotation) -> Any:
         )
         if nested is not None:
             return nested.from_dict(value)
+
+        # A dict-annotated field, e.g. ``dict[int, str]``. JSON object keys are
+        # always strings, so int-keyed dicts have to get their keys back.
+        mapping = next((o for o in options if get_origin(o) is dict), None)
+        if mapping is not None:
+            key_type, value_type = get_args(mapping)
+            return {
+                key_type(k) if key_type is int else k: _coerce(v, value_type)
+                for k, v in value.items()
+            }
 
     if isinstance(value, str) and any(o is _dt.date for o in options):
         return _dt.date.fromisoformat(value)

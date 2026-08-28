@@ -12,12 +12,14 @@ true for. Federal/CA parameters are post-OBBBA 2026 and cross-checked against
 | Notes | Class | Module | Status |
 |---|---|---|---|
 | [cash.md](cash.md) | `Cash` | `accounts.py` | done |
+| [cash_on_hand.md](cash_on_hand.md) | `CashOnHand` | `accounts.py` | done |
 | [taxable_brokerage.md](taxable_brokerage.md) | `TaxableBrokerage` | `accounts.py` | done, no position |
 | [retirement_accounts.md](retirement_accounts.md) | `TraditionalAccount`, `RothAccount` | `accounts.py` | done |
 | [hsa.md](hsa.md) | `HSA` | `accounts.py` | done |
 | [debt.md](debt.md) | `AmortizingLoan`, `Mortgage` | `debt.py` | done |
 | [home.md](home.md) | `Home` | `home.py` | done |
 | [startup_equity.md](startup_equity.md) | `StartupEquity` | `startup_equity.py` | done |
+| [flows.md](flows.md) | `OneTimeFlow` | `flows.py` | done — a bookkeeping device, not an asset class |
 
 ## The four tax buckets
 

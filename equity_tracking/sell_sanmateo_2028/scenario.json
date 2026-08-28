@@ -1,0 +1,25 @@
+{
+  "_comment": "Keys starting with _ are comments, ignored by the loader - same convention as position snapshots.",
+  "base": "latest",
+  "events": [
+    {
+      "type": "SellAndReinvest",
+      "name": "Sell San Mateo, buy S&P",
+      "year": 2028,
+      "description": "",
+      "enabled": true,
+      "notes": "The motivating scenario: sell the house in 2028, put everything in the market. Rates are the flat first-cut defaults from tax/capital_gains.py, ahead of the brackets/MAGI engine. Tax verified to be exactly $0: two years of 1%/yr real growth puts the 2028 gain at ~$229k (net of 4.5% selling costs, against the $1.3M basis), inside the $500k section 121 exclusion, so realized_gain is 0, no sale-tax flow is booked, and nothing hits ACA MAGI. The fund opens at the full ~$600k net proceeds (P - T with T = 0, after mortgage payoff). CAVEAT: housing cost after the sale is NOT re-added - no replacement rent or home is modeled yet, so the ~$116k/yr San Mateo carrying cost simply vanishes from 2028 on and the projection is optimistic on spending.",
+      "source": "San Mateo house",
+      "target": {
+        "type": "TaxableBrokerage",
+        "name": "S&P 500 index fund",
+        "growth_rate": 0.05,
+        "notes": "Broad-market index fund absorbing the after-tax sale proceeds. growth_rate 0.05 is a real (after-inflation) total-return guess, not a promise."
+      },
+      "fed_ltcg_rate": 0.15,
+      "ca_rate": 0.093,
+      "niit_rate": 0.038,
+      "ca_taxes_excluded_gain": false
+    }
+  ]
+}

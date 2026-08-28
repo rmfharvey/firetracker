@@ -50,6 +50,18 @@ class Portfolio:
     name: str = "portfolio"
     positions: list[EquityType] = field(default_factory=list)
 
+    events: list = field(default_factory=list)
+    """The scenario's :class:`firetracker.events.Event` list, exactly as
+    authored — disabled events included, so a UI can show every tick-box.
+    ``positions`` is the *result* of applying the enabled ones to
+    ``base_positions``. Empty on a plain portfolio. (Annotated as a plain
+    ``list`` so this module never has to import ``events`` at runtime.)"""
+
+    base_positions: list[EquityType] | None = None
+    """The pre-event positions the scenario derives from, kept so the events
+    can be re-applied after an edit — see ``reapply``. None on a plain
+    portfolio."""
+
     # Not annotated, so dataclass leaves it alone — a cache, not a parameter.
     _ui = None
 
@@ -73,9 +85,36 @@ class Portfolio:
         self.positions.extend(positions)
         return self
 
+    def reapply(self, events: list | None = None) -> "Portfolio":
+        """Rebuild the projection from ``base_positions`` with ``events`` applied
+        (default: this portfolio's own) — what the UI calls after an event edit.
+
+        Returns a **new** plain :class:`Portfolio` carrying the same name, the
+        given events and the same ``base_positions``; nothing on ``self`` is
+        touched, so the before and after can sit side by side.
+        """
+        if self.base_positions is None:
+            raise ValueError(
+                f"{self.name!r} has no base_positions to reapply events to — "
+                "only a portfolio built as an events-over-base scenario "
+                "(e.g. loaded from a scenario.json plan) can be re-applied"
+            )
+        from .events import apply_events  # lazy: keeps portfolio import-light
+
+        if events is None:
+            events = self.events
+        return Portfolio(
+            name=self.name,
+            positions=apply_events(self.base_positions, events),
+            events=events,
+            base_positions=self.base_positions,
+        )
+
     def without(self, *names: str) -> "Portfolio":
         """A copy minus the named positions — the cheap way to ask "what if this
-        one never happens", e.g. the base plan with the startup equity removed."""
+        one never happens", e.g. the base plan with the startup equity removed.
+        Operates on the *applied* positions: the copy is a plain portfolio with
+        no events and no ``base_positions``."""
         dropped = set(names)
         return Portfolio(
             name=f"{self.name} without {', '.join(sorted(dropped))}",
@@ -83,7 +122,8 @@ class Portfolio:
         )
 
     def only(self, *kinds: str) -> "Portfolio":
-        """A copy of just the positions of the given ``KIND``s."""
+        """A copy of just the positions of the given ``KIND``s. Like ``without``,
+        it filters the *applied* positions and drops the event/base machinery."""
         wanted = set(kinds)
         return Portfolio(
             name=f"{self.name} ({', '.join(sorted(wanted))})",
@@ -145,6 +185,10 @@ class Portfolio:
     def by_kind(self, n_years: int, column: str = "equity") -> pl.DataFrame:
         """Same, grouped by asset class rather than by individual position."""
         return self._pivot(n_years, column, "kind")
+
+    def by_liquidity(self, n_years: int, column: str = "equity") -> pl.DataFrame:
+        """Same, grouped by how quickly the money could actually be reached."""
+        return self._pivot(n_years, column, "liquidity")
 
     def _pivot(self, n_years: int, column: str, over: str) -> pl.DataFrame:
         if column not in SUMMABLE:

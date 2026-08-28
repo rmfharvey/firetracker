@@ -1,0 +1,12 @@
+{
+  "type": "RothAccount",
+  "name": "Tesla 401(k) Roth",
+  "as_of": "2026-08-08",
+  "notes": "Roth sub-account of the same Tesla plan (account 27719). SPLIT IS A GUESS - see tesla_401k_traditional.json for the reasoning; the two files together are the portal's $365,520.93. Roth 401(k)s no longer have RMDs (SECURE 2.0, 2024+), and qualified withdrawals are invisible to both the tax return and ACA MAGI. The 59-1/2 rule and the 5-year clock are not modeled. This is where the highest-growth holdings belong, so growth_rate here should end up ABOVE the traditional account's once asset location is deliberate - both are placeholder 0.05 today.",
+
+  "market_value": 146208.37,
+  "growth_rate": 0.05,
+  "annual_contribution": 0.0,
+  "employer_match": 0.0,
+  "annual_withdrawal": 0.0
+}

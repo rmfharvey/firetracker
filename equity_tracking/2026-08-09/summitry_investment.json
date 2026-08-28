@@ -1,0 +1,13 @@
+{
+  "type": "TaxableBrokerage",
+  "name": "Summitry investment",
+  "as_of": "2026-08-08",
+  "notes": "Emily's investment in Summitry, the RIA she works for. $65,000 in (docs/initial_info.md: 65,000 units at $1.00, cost basis $65,000); Ross put current value at ~$61,500 on 2026-08-09, i.e. DOWN ~$3,500, not flat as the spec assumed.\n\nMODELED AS AN ORDINARY TAXABLE INVESTMENT on Ross's instruction - no QSBS treatment, plain long-term capital gains on sale. That is the conservative reading and it supersedes the spec's 'QSBS status: Unknown'. If it ever turns out to qualify under §1202 this should become a StartupEquity position instead, and note California does not conform to §1202 either way.\n\nTWO THINGS THE MODEL GETS WRONG HERE:\n1. The $3,500 unrealized LOSS is not modeled as a deduction. TaxableBrokerage caps the basis fraction at 1.0, so a sale below basis realizes zero gain rather than a harvestable capital loss. Small now; matters if the position falls further.\n2. distribution_yield is 0.0 - a private-company stake with no public dividend stream. If Summitry makes partner/owner distributions or issues a K-1, that is taxable income every year and it belongs in this file. CONFIRM.\n\nLIQUIDITY: unlike a brokerage account, this cannot be sold on demand. It is very likely subject to a buy-sell agreement tied to Emily's employment, so it may not be spendable at the moment the plan wants it. growth_rate 0.05 real is a pure placeholder - a single private RIA is not a diversified index and does not deserve an index-like assumption.",
+
+  "market_value": 115000.0,
+  "cost_basis": 65000.0,
+  "growth_rate": 0.05,
+  "distribution_yield": 0.0,
+  "annual_contribution": 0.0,
+  "annual_withdrawal": 0.0
+}
